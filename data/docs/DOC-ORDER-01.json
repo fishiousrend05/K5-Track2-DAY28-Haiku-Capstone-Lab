@@ -1,0 +1,7 @@
+{
+  "id": "DOC-ORDER-01",
+  "title": "Vòng đời đơn hàng",
+  "category": "order",
+  "min_role": "viewer",
+  "content": "Đơn hàng có ba trạng thái: draft (nháp, chưa có hiệu lực), confirmed (đã xác nhận với khách hàng, đã trừ vào hạn mức khả dụng) và paid (khách đã thanh toán). Đơn chuyển từ draft sang confirmed khi kho xác nhận còn hàng; từ confirmed sang paid khi kế toán ghi nhận tiền về. Đơn nháp quá 14 ngày không xác nhận sẽ bị hủy tự động."
+}

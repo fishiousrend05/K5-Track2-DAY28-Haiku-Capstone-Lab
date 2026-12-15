@@ -1,0 +1,7 @@
+{
+  "id": "DOC-OPS-06",
+  "title": "Trực sự cố",
+  "category": "ops",
+  "min_role": "viewer",
+  "content": "Lịch trực sự cố xoay vòng hằng tuần. Người trực xác nhận cảnh báo trong 15 phút, cập nhật trạng thái mỗi 30 phút và viết báo cáo sau sự cố trong 3 ngày làm việc, nêu nguyên nhân gốc và hành động phòng ngừa."
+}

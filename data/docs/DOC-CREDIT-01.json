@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-01",
+  "title": "Điều kiện nâng hạn mức tín dụng",
+  "category": "credit",
+  "min_role": "viewer",
+  "content": "Khách hàng chỉ được xem xét nâng hạn mức tín dụng khi đáp ứng đồng thời các điều kiện sau. (1) Trạng thái khách hàng là active; khách paused hoặc pending không được nâng. (2) Có ít nhất 3 đơn hàng ở trạng thái paid (đã thanh toán) trong 90 ngày gần nhất. (3) Không có yêu cầu hạn mức nào đang mở (trạng thái submitted) cho cùng khách hàng. (4) Mức nâng mỗi lần tối đa 30% hạn mức hiện tại. (5) Hạn mức sau khi nâng không được vượt trần theo phân khúc quy định tại DOC-CREDIT-02. Yêu cầu không đáp ứng đủ điều kiện sẽ bị từ chối; khách hàng có thể đề nghị lại sau 30 ngày."
+}

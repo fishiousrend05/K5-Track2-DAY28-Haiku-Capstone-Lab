@@ -1,0 +1,7 @@
+{
+  "id": "DOC-DATA-01",
+  "title": "Kiến trúc lakehouse Bronze, Silver, Gold",
+  "category": "data",
+  "min_role": "viewer",
+  "content": "Dữ liệu CRM và ERP được thu thập bằng CDC (Debezium) vào Kafka, sau đó lưu vào lakehouse dạng Delta trên MinIO theo ba tầng: Bronze lưu nguyên sự kiện thay đổi, chỉ nối thêm; Silver giữ bản mới nhất theo khóa và loại bỏ bản ghi đã xóa; Gold chứa số liệu tổng hợp đã kiểm tra (account_facts theo khách hàng, region_summary theo vùng). Trợ lý chỉ trả lời số liệu từ Gold đã công bố."
+}

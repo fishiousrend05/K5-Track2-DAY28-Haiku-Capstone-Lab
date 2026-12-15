@@ -1,0 +1,7 @@
+{
+  "id": "DOC-DATA-02",
+  "title": "Phiên bản Gold và truy vết nguồn gốc (lineage)",
+  "category": "data",
+  "min_role": "viewer",
+  "content": "Mỗi lần công bố, tầng Gold có một phiên bản mới (gold_version). Câu trả lời có số liệu phải nêu gold_version đã dùng. Mọi bước xử lý ghi sự kiện lineage theo chuẩn OpenLineage (START, COMPLETE hoặc FAIL) kèm số dòng đầu ra, cho phép truy ngược một con số về lần chạy pipeline và dữ liệu nguồn đã tạo ra nó."
+}

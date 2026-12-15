@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-03",
+  "title": "Quy trình đề xuất và phê duyệt nâng hạn mức",
+  "category": "credit",
+  "min_role": "viewer",
+  "content": "Bước 1: nhân viên vai trò analyst hoặc admin tạo đề xuất nâng hạn mức, nêu rõ mã khách hàng C-xxxx, số tiền đề nghị và lý do. Bước 2: trợ lý dữ liệu tạm dừng và chờ người có thẩm quyền phê duyệt; không có yêu cầu nào được ghi vào ERP trước khi được duyệt. Bước 3: người phê duyệt phải có vai trò analyst hoặc admin. Người có vai trò viewer không được tạo và không được phê duyệt yêu cầu. Bước 4: khi được duyệt, yêu cầu được ghi vào ERP với mã R-<số> và trạng thái submitted; nếu bị từ chối thì không ghi gì. Số tiền mỗi yêu cầu phải lớn hơn 0 và không quá 5.000.000.000 VND. Ai được phê duyệt hạn mức tín dụng: chỉ analyst và admin."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "DOC-PRIVACY-03",
+  "title": "Chia sẻ dữ liệu với bên thứ ba",
+  "category": "privacy",
+  "min_role": "viewer",
+  "content": "Không chia sẻ dữ liệu khách hàng cho bên thứ ba trừ đơn vị vận chuyển (chỉ địa chỉ giao hàng) và cơ quan nhà nước có thẩm quyền. Nhà cung cấp dịch vụ xử lý dữ liệu phải ký thỏa thuận bảo mật và chỉ nhận dữ liệu tối thiểu cần thiết."
+}

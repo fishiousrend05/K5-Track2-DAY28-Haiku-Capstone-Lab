@@ -1,0 +1,7 @@
+{
+  "id": "DOC-OPS-03",
+  "title": "Sao lưu và khôi phục",
+  "category": "ops",
+  "min_role": "viewer",
+  "content": "Cơ sở dữ liệu CRM và ERP được sao lưu đầy đủ hằng đêm và sao lưu nhật ký liên tục; bản sao lưu giữ 30 ngày. Lakehouse giữ lịch sử phiên bản Delta, cho phép đọc lại Gold ở phiên bản cũ khi cần đối chiếu. Diễn tập khôi phục thực hiện mỗi quý."
+}

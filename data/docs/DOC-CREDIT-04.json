@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-04",
+  "title": "Chống trùng lặp khi gửi lại yêu cầu hạn mức (idempotency)",
+  "category": "credit",
+  "min_role": "viewer",
+  "content": "Mỗi yêu cầu nâng hạn mức mang một khóa chống trùng (idempotency_key) duy nhất, sinh ra từ nội dung yêu cầu. Gửi lại cùng một yêu cầu (cùng khách hàng, cùng số tiền, cùng lý do, cùng hội thoại) sẽ nhận lại đúng mã R-<số> đã cấp trước đó và không tạo thêm bản ghi mới trong ERP. Khi người dùng gửi lại, hệ thống phải gọi lại thao tác tạo yêu cầu thay vì tự suy đoán; kết quả sẽ báo idempotent_replay = true. Khóa chống trùng dài từ 8 đến 80 ký tự."
+}

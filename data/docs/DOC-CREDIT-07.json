@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-07",
+  "title": "Điều chỉnh khung trần hạn mức (chỉ dành cho admin)",
+  "category": "credit",
+  "min_role": "admin",
+  "content": "Khung trần hạn mức theo phân khúc chỉ được thay đổi bằng quyết định của Ban Giám đốc và cập nhật đồng thời vào chính sách DOC-CREDIT-02 và hợp đồng dữ liệu. Quản trị viên hệ thống không được sửa trực tiếp hạn mức trong cơ sở dữ liệu để vượt trần. Mọi thay đổi khung trần phải được ghi nhật ký thay đổi, có người kiểm tra thứ hai và có hiệu lực từ ngày đầu tháng kế tiếp."
+}

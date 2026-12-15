@@ -1,0 +1,2 @@
+# Phụ thuộc dùng chung cho mọi service tự viết (thêm dần theo chặng).
+psycopg[binary]>=3.2,<4

@@ -1,0 +1,7 @@
+{
+  "id": "DOC-PRIVACY-02",
+  "title": "Thời gian lưu trữ dữ liệu",
+  "category": "privacy",
+  "min_role": "viewer",
+  "content": "Chứng từ giao dịch được lưu trữ 10 năm theo quy định kế toán. Nhật ký truy cập hệ thống lưu 12 tháng. Lịch sử hội thoại với trợ lý dữ liệu lưu 90 ngày rồi tự động xóa, trừ khi có yêu cầu lưu giữ phục vụ kiểm toán."
+}

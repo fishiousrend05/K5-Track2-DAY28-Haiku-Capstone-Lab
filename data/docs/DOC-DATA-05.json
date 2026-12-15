@@ -1,0 +1,7 @@
+{
+  "id": "DOC-DATA-05",
+  "title": "Quyền truy cập dữ liệu ERP",
+  "category": "data",
+  "min_role": "analyst",
+  "content": "Dữ liệu đơn hàng và yêu cầu hạn mức trong ERP chỉ dành cho vai trò analyst và admin. Vai trò viewer chỉ xem được thông tin khách hàng trong CRM và số liệu tổng hợp Gold; không được xem mã đơn hàng hay chi tiết đơn. Quyền được kiểm tra ở cả backend lẫn từng máy chủ công cụ; mọi lần bị từ chối đều được ghi nhận."
+}

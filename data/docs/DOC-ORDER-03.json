@@ -1,0 +1,7 @@
+{
+  "id": "DOC-ORDER-03",
+  "title": "Hủy và điều chỉnh đơn hàng",
+  "category": "order",
+  "min_role": "viewer",
+  "content": "Đơn ở trạng thái draft có thể hủy bất kỳ lúc nào. Đơn confirmed chỉ được hủy khi chưa xuất kho và phải có xác nhận của quản lý kinh doanh. Đơn đã paid không hủy được; mọi điều chỉnh thực hiện qua quy trình đổi trả (DOC-ORDER-06). Thay đổi giá trị đơn sau khi xác nhận phải tạo đơn điều chỉnh riêng để giữ vết kiểm toán."
+}

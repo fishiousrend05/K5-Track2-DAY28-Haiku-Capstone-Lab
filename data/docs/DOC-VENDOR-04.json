@@ -1,0 +1,7 @@
+{
+  "id": "DOC-VENDOR-04",
+  "title": "Bảo hành từ nhà cung cấp",
+  "category": "vendor",
+  "min_role": "viewer",
+  "content": "Nhà cung cấp chịu trách nhiệm bảo hành theo cam kết trong hợp đồng; công ty là đầu mối tiếp nhận bảo hành với khách hàng. Linh kiện thay thế phải là hàng chính hãng; thời gian xử lý bảo hành từ nhà cung cấp tối đa 10 ngày làm việc."
+}

@@ -1,0 +1,199 @@
+# Capstone Day 28 · Docker Compose
+# Mọi service có profile (core | data | agents | obs). `make up` bật tất cả; `make up PROFILES=core` chỉ bật phần cần.
+# Cổng host chỉ bind 127.0.0.1, dải 28101-28116. Bí mật lấy từ .env (scripts/init-env.sh sinh ra) và .llm.env (chỉ litellm đọc).
+
+name: vin-day28
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+networks:
+  core-net: {}
+  agents-net: {}
+  obs-net: {}
+  models:
+    internal: true          # embedding không có đường ra Internet; chỉ litellm vào được
+  sandbox-net:
+    internal: true
+
+volumes:
+  pg-data: {}
+  minio-data: {}
+  qdrant-data: {}
+
+services:
+  # ---------------------------------------------------------------- CP1 · core
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16     # ghim cụ thể hơn tag trôi "pg16"
+    profiles: [core]
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - shared_buffers=256MB
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?run make init}
+      POSTGRES_DB: capstone
+      # chỉ dùng trong script init (chạy một lần khi volume rỗng)
+      CDC_PASSWORD: ${CDC_PASSWORD}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD}
+      LANGFUSE_DB_PASSWORD: ${LANGFUSE_DB_PASSWORD}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [core-net]
+    mem_limit: 1g
+    memswap_limit: 1g
+    healthcheck:
+      # -h 127.0.0.1: server tạm trong lúc init chỉ nghe unix socket -> không báo healthy sớm
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d capstone"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+    logging: *logging
+
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990   # MinIO RELEASE.2026-12-14 (Chainguard); minio/minio không còn trên Docker Hub
+    profiles: [core]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?run make init}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?run make init}
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+    volumes:
+      - minio-data:/data
+    ports:
+      - "127.0.0.1:28103:9000"
+      - "127.0.0.1:28104:9001"
+    networks: [core-net]
+    mem_limit: 768m
+    memswap_limit: 768m
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  minio-init:                # chạy một lần, thoát mã 0
+    image: cgr.dev/chainguard/minio@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990   # MinIO RELEASE.2026-12-14 (Chainguard); minio/minio không còn trên Docker Hub
+    profiles: [core]
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        for b in lake artifacts langfuse; do mc mb --ignore-existing "local/$$b"; done
+        mc ls local
+    networks: [core-net]
+    mem_limit: 128m
+    restart: "no"
+    logging: *logging
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    profiles: [core]
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?run make init}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports:
+      - "127.0.0.1:28107:6333"
+    networks: [core-net]
+    mem_limit: 1g
+    memswap_limit: 1g
+    healthcheck:
+      # image không có curl: dùng bash /dev/tcp; /healthz không cần api-key
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    logging: *logging
+
+  embedding:                 # TEI CPU, OpenAI /v1/embeddings, 384 chiều (xem docs/CP1-DESIGN.md D1; compose.vllm.yaml để đổi sang vLLM)
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
+    profiles: [core]
+    command:
+      - --model-id
+      - /models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}
+      - --port
+      - "80"
+      # Mặc định TEI tạo 1 tokenizer worker mỗi CPU (12 cái -> ~3 GiB). 2 worker + batch 2048 -> ~920 MiB (đo thực tế).
+      - --tokenization-workers
+      - "2"
+      - --max-batch-tokens
+      - "2048"
+    environment:
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ./models:/models:ro
+    networks: [models]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.111.0
+    profiles: [core]
+    depends_on:
+      postgres: { condition: service_healthy }
+      embedding: { condition: service_healthy }
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "1"]
+    env_file:
+      - path: ./.llm.env       # LLM_MODEL, LLM_API_KEY: chỉ litellm đọc
+        required: true
+    environment:
+      DATABASE_URL: postgresql://litellm:${LITELLM_DB_PASSWORD}@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?run make init}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?run make init}
+      LITELLM_TELEMETRY: "False"
+      LITELLM_LOG: "INFO"
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:28108:4000"
+    networks: [core-net, agents-net, obs-net, models]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s     # prisma migrate lần đầu chậm
+    restart: unless-stopped
+    logging: *logging
+
+  # ---------------------------------------------------------------- CP2+ (thêm dần)
+  # data:   kafka, connect, register-cdc, airflow, airflow-scheduler, pipeline
+  # agents: mcp-data, mcp-knowledge, mcp-actions, research-agent, sandbox-runner, agent-api
+  # obs:    prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker

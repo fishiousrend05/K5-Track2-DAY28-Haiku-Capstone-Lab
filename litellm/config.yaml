@@ -1,0 +1,38 @@
+# LiteLLM gateway. Không ghi khóa/tên model nhà cung cấp ở đây: lấy từ .llm.env (LLM_MODEL, LLM_API_KEY).
+# LLM_MODEL theo cú pháp LiteLLM, ví dụ:
+#   anthropic/claude-haiku-5-5   | openrouter/anthropic/claude-haiku-5.5 | openai/gpt-4o-mini
+
+model_list:
+  - model_name: llm
+    litellm_params:
+      model: os.environ/LLM_MODEL
+      api_key: os.environ/LLM_API_KEY
+      timeout: 120
+    # Nếu LiteLLM chưa có giá của model đã chọn (spend = 0), mở và điền giá USD/token:
+    # model_info:
+    #   input_cost_per_token: 0.000001
+    #   output_cost_per_token: 0.000005
+
+  - model_name: embed
+    litellm_params:
+      model: openai/embed                 # giao thức OpenAI tới TEI/vLLM nội bộ
+      api_base: http://embedding:80/v1
+      api_key: "not-needed"
+    model_info:
+      mode: embedding
+      input_cost_per_token: 0
+      output_cost_per_token: 0
+
+litellm_settings:
+  callbacks: ["prometheus"]               # /metrics/ (có dấu / cuối)
+  # Từ v1.11x /metrics mặc định đòi Bearer key. Prometheus scrape không key (cổng host chỉ bind 127.0.0.1;
+  # metrics không chứa khóa, chỉ alias/hash key và spend). Xem docs/CP1-DESIGN.md D13.
+  require_auth_for_metrics_endpoint: false
+  drop_params: true
+  request_timeout: 120
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  disable_spend_logs: false
+  # MCP servers sẽ thêm ở CP4 (mcp_servers: ...)

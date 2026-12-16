@@ -1,4 +1,7 @@
-"""API pipeline (cổng 8000 trong container, 28116 trên host). Bearer PIPELINE_TOKEN cho mọi đường trừ /health, /metrics.
+"""API pipeline (cổng 8000 trong container, 28116 trên host).
+
+Bearer PIPELINE_TOKEN: mọi đường (Airflow chạy bước). Bearer PIPELINE_READ_TOKEN: chỉ các đường GET đọc dữ liệu
+đã công bố (mcp-data dùng: không chạy được POST /steps). /health, /metrics không cần token.
 
     uvicorn day28.pipeline.api:app --host 0.0.0.0 --port 8000
 """
@@ -8,7 +11,7 @@ import logging
 import threading
 import traceback
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
@@ -20,6 +23,7 @@ from . import cdc, docs, lake, lineage, metrics
 log = logging.getLogger("day28.pipeline")
 app = FastAPI(title="vin-day28 pipeline", version="1.0")
 auth = Depends(bearer_dependency(env("PIPELINE_TOKEN")))
+read_auth = Depends(bearer_dependency(env("PIPELINE_TOKEN"), env("PIPELINE_READ_TOKEN")))
 
 # Hai khóa: luồng CDC và luồng tài liệu ghi vào các bảng khác nhau nên chạy song song được.
 LOCKS = {"cdc": threading.Lock(), "docs": threading.Lock()}
@@ -77,7 +81,7 @@ def run_step(step: str, req: StepRequest):
 _cache: dict[tuple[str, int], dict] = {}
 
 
-def _published(path: str, key: str, version_field: str) -> tuple[dict, int]:
+def _published(path: str, key: str, version_field: str) -> tuple[dict, int, dict]:
     m = cdc.manifest()
     if not m or m.get(version_field) is None:
         raise HTTPException(503, "Gold chưa được công bố")
@@ -86,10 +90,10 @@ def _published(path: str, key: str, version_field: str) -> tuple[dict, int]:
         t = lake.read(path, v)
         _cache.clear() if len(_cache) > 8 else None
         _cache[(path, v)] = {r[key]: r for r in t.to_pylist()} if t is not None else {}
-    return _cache[(path, v)], v
+    return _cache[(path, v)], v, m
 
 
-@app.get("/publication", dependencies=[auth])
+@app.get("/publication", dependencies=[read_auth])
 def publication() -> dict:
     m = cdc.manifest()
     if not m:
@@ -97,22 +101,32 @@ def publication() -> dict:
     return m
 
 
-@app.get("/facts/{account_id}", dependencies=[auth])
+@app.get("/facts/{account_id}", dependencies=[read_auth])
 def facts(account_id: str) -> dict:
-    rows, v = _published("gold/account_facts", "account_id", "gold_version")
+    rows, v, m = _published("gold/account_facts", "account_id", "gold_version")
     if account_id not in rows:
         raise HTTPException(404, f"không có {account_id} trong Gold v{v}")
-    return {**rows[account_id], "gold_version": v}
+    return {**rows[account_id], "gold_version": v, "published_at": m["published_at"]}
 
 
-@app.get("/gold/region_summary", dependencies=[auth])
+@app.get("/gold/account_facts", dependencies=[read_auth])
+def account_facts(region: str | None = None, segment: str | None = None, limit: int = Query(20, ge=1, le=200)) -> dict:
+    """Danh sách account_facts đã công bố, sắp theo doanh thu xác nhận giảm dần (lọc vùng/phân khúc)."""
+    rows, v, m = _published("gold/account_facts", "account_id", "gold_version")
+    sel = [r for r in rows.values() if (region is None or str(r.get("region", "")).casefold() == region.casefold())
+           and (segment is None or r.get("segment") == segment)]
+    sel.sort(key=lambda r: (-(r.get("confirmed_total_vnd") or 0), r["account_id"]))
+    return {"gold_version": v, "published_at": m["published_at"], "total_matched": len(sel), "rows": sel[:limit]}
+
+
+@app.get("/gold/region_summary", dependencies=[read_auth])
 def region_summary() -> dict:
-    rows, v = _published("gold/region_summary", "region", "region_summary_version")
-    m = cdc.manifest()
-    return {"gold_version": m["gold_version"], "region_summary_version": v, "regions": list(rows.values())}
+    rows, v, m = _published("gold/region_summary", "region", "region_summary_version")
+    return {"gold_version": m["gold_version"], "region_summary_version": v, "published_at": m["published_at"],
+            "regions": list(rows.values())}
 
 
-@app.get("/tables", dependencies=[auth])
+@app.get("/tables", dependencies=[read_auth])
 def tables() -> dict:
     out = {}
     for p in ("bronze/cdc", "silver/accounts", "silver/orders", "silver/credit_requests", "gold/account_facts",
@@ -122,11 +136,11 @@ def tables() -> dict:
     return {"tables": out, "published": cdc.manifest()}
 
 
-@app.get("/lineage/events", dependencies=[auth])
+@app.get("/lineage/events", dependencies=[read_auth])
 def lineage_events(limit: int = 20) -> dict:
     return {"events": lineage.recent(limit)}
 
 
-@app.get("/contracts/latest", dependencies=[auth])
+@app.get("/contracts/latest", dependencies=[read_auth])
 def contracts_latest() -> dict:
     return {s: lake.get_json(f"contracts/latest-{s}.json") for s in ("contract", "docs_contract")}

@@ -1,0 +1,46 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: vin-day28-silver-credit-requests
+name: Silver ERP credit requests
+version: 1.0.0
+status: active
+schema:
+  - name: credit_requests
+    physicalName: silver/credit_requests
+    properties:
+      - {name: id, logicalType: string, required: true, unique: true}
+      - {name: account_id, logicalType: string, required: true}
+      - {name: requested_vnd, logicalType: integer, required: true}
+      - {name: status, logicalType: string, required: true}
+      - {name: idempotency_key, logicalType: string, required: true, unique: true}
+    quality:
+      - name: credit_requests_id_unique
+        type: sql
+        description: Mã yêu cầu duy nhất.
+        query: SELECT id, count(*) AS n FROM credit_requests GROUP BY id HAVING count(*) > 1
+        mustBe: 0
+      - name: credit_requests_account_fk
+        type: sql
+        description: Khách hàng của yêu cầu tồn tại trong accounts.
+        query: SELECT r.id, r.account_id FROM credit_requests r LEFT JOIN accounts a ON a.id = r.account_id WHERE a.id IS NULL
+        mustBe: 0
+      - name: credit_requests_amount_range
+        type: sql
+        description: 0 < requested_vnd <= 5.000.000.000.
+        query: SELECT id, requested_vnd FROM credit_requests WHERE requested_vnd IS NULL OR requested_vnd <= 0 OR requested_vnd > 5000000000
+        mustBe: 0
+      - name: credit_requests_status_domain
+        type: sql
+        description: Trạng thái thuộc {submitted, approved, rejected}.
+        query: SELECT id, status FROM credit_requests WHERE status IS NULL OR status NOT IN ('submitted', 'approved', 'rejected')
+        mustBe: 0
+      - name: credit_requests_idempotency_key_unique
+        type: sql
+        description: Khóa chống trùng duy nhất.
+        query: SELECT idempotency_key, count(*) AS n FROM credit_requests GROUP BY idempotency_key HAVING count(*) > 1
+        mustBe: 0
+      - name: credit_requests_idempotency_key_length
+        type: sql
+        description: Khóa chống trùng dài 8-80 ký tự.
+        query: SELECT id FROM credit_requests WHERE idempotency_key IS NULL OR length(idempotency_key) NOT BETWEEN 8 AND 80
+        mustBe: 0

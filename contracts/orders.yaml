@@ -1,0 +1,45 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: vin-day28-silver-orders
+name: Silver ERP orders
+version: 1.0.0
+status: active
+schema:
+  - name: orders
+    physicalName: silver/orders
+    properties:
+      - {name: id, logicalType: string, required: true, unique: true}
+      - {name: account_id, logicalType: string, required: true}
+      - {name: amount_vnd, logicalType: integer, required: true}
+      - {name: status, logicalType: string, required: true}
+    quality:
+      - name: orders_not_empty
+        type: sql
+        description: Bảng không rỗng.
+        query: SELECT 'orders' AS dataset WHERE (SELECT count(*) FROM orders) = 0
+        mustBe: 0
+      - name: orders_id_unique
+        type: sql
+        description: Mã đơn duy nhất.
+        query: SELECT id, count(*) AS n FROM orders GROUP BY id HAVING count(*) > 1
+        mustBe: 0
+      - name: orders_id_format
+        type: sql
+        description: Mã đơn dạng O-<số>.
+        query: SELECT id FROM orders WHERE id IS NULL OR NOT regexp_full_match(id, 'O-[0-9]+')
+        mustBe: 0
+      - name: orders_account_fk
+        type: sql
+        description: Khách hàng của đơn tồn tại trong accounts.
+        query: SELECT o.id, o.account_id FROM orders o LEFT JOIN accounts a ON a.id = o.account_id WHERE a.id IS NULL
+        mustBe: 0
+      - name: orders_amount_non_negative
+        type: sql
+        description: Giá trị đơn không âm.
+        query: SELECT id, amount_vnd FROM orders WHERE amount_vnd IS NULL OR amount_vnd < 0
+        mustBe: 0
+      - name: orders_status_domain
+        type: sql
+        description: Trạng thái thuộc {draft, confirmed, paid}.
+        query: SELECT id, status FROM orders WHERE status IS NULL OR status NOT IN ('draft', 'confirmed', 'paid')
+        mustBe: 0

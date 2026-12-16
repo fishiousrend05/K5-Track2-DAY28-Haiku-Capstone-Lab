@@ -1,0 +1,46 @@
+apiVersion: v3.0.0
+kind: DataContract
+id: vin-day28-silver-documents
+name: Silver policy documents
+version: 1.0.0
+status: active
+schema:
+  - name: documents
+    physicalName: silver/documents
+    properties:
+      - {name: doc_id, logicalType: string, required: true, unique: true}
+      - {name: title, logicalType: string, required: true}
+      - {name: category, logicalType: string, required: true}
+      - {name: min_role, logicalType: string, required: true}
+      - {name: content, logicalType: string, required: true}
+    quality:
+      - name: documents_not_empty
+        type: sql
+        description: Có ít nhất một tài liệu.
+        query: SELECT 'documents' AS dataset WHERE (SELECT count(*) FROM documents) = 0
+        mustBe: 0
+      - name: documents_id_unique
+        type: sql
+        description: Mã tài liệu duy nhất.
+        query: SELECT doc_id, count(*) AS n FROM documents GROUP BY doc_id HAVING count(*) > 1
+        mustBe: 0
+      - name: documents_id_format
+        type: sql
+        description: Mã tài liệu dạng DOC-<NHÓM>-<NN>.
+        query: SELECT doc_id FROM documents WHERE doc_id IS NULL OR NOT regexp_full_match(doc_id, 'DOC-[A-Z]+-[0-9]{2,}')
+        mustBe: 0
+      - name: documents_required_fields
+        type: sql
+        description: title và content không rỗng.
+        query: SELECT doc_id FROM documents WHERE title IS NULL OR trim(title) = '' OR content IS NULL OR trim(content) = ''
+        mustBe: 0
+      - name: documents_category_domain
+        type: sql
+        description: category thuộc {credit, order, data, ops, privacy, agent, vendor}.
+        query: SELECT doc_id, category FROM documents WHERE category IS NULL OR category NOT IN ('credit', 'order', 'data', 'ops', 'privacy', 'agent', 'vendor')
+        mustBe: 0
+      - name: documents_min_role_domain
+        type: sql
+        description: min_role thuộc {viewer, analyst, admin}.
+        query: SELECT doc_id, min_role FROM documents WHERE min_role IS NULL OR min_role NOT IN ('viewer', 'analyst', 'admin')
+        mustBe: 0

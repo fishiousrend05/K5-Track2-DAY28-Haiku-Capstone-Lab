@@ -1,2 +1,12 @@
 # Phụ thuộc dùng chung cho mọi service tự viết (thêm dần theo chặng).
 psycopg[binary]>=3.2,<4
+# CP3 pipeline
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+deltalake>=1.0,<2
+duckdb>=1.1,<2
+pyarrow>=17
+confluent-kafka>=2.5,<3
+pyyaml>=6,<7
+httpx>=0.27,<1
+prometheus-client>=0.20,<1

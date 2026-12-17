@@ -1,10 +1,12 @@
 # Capstone Day 28. Chạy trong WSL2/Linux/macOS (bash).
 #   make init     sinh .env (bí mật ngẫu nhiên), kiểm .llm.env
-#   make models   tải mô hình embedding vào ./models (một lần)
+#   make models   tải mô hình embedding vào ./models (make up tự gọi; đã có thì bỏ qua)
 #   make up       dựng toàn bộ (idempotent): PROFILES=core để chỉ bật phần core; EMBED=vllm để dùng vLLM
 #   make verify   tự kiểm các chặng đã làm (ghi evidence/)
 #   make datagen [SEED=n] | datagen-check | cdc-tail T=vin.crm.accounts
 #   make test [RUNS=3]  bộ chấp nhận 10 case (gọi /chat thật) -> evidence/acceptance.txt
+#   make demo [DEMO_PAUSE=1]  đổi CRM -> Gold -> hỏi -> tạo yêu cầu -> duyệt -> trace (evidence/cp7-demo.txt)
+#   make secret-scan          quét bí mật: lịch sử git, log mọi container, evidence
 #   make status | logs [S=svc] | stop | clean (XÓA volume)
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
@@ -19,7 +21,7 @@ MODEL_DIR ?= paraphrase-multilingual-MiniLM-L12-v2
 APP_IMAGE := vin-day28/app:dev
 SEED ?= $(or $(shell grep -E '^SEED=' .env 2>/dev/null | cut -d= -f2),42)
 
-.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 verify-cp3 verify-cp4 verify-cp5 verify-cp6 build-app datagen datagen-check cdc-tail test status logs stop down clean
+.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 verify-cp3 verify-cp4 verify-cp5 verify-cp6 demo secret-scan clean-room build-app datagen datagen-check cdc-tail test status logs stop down clean
 
 help:
 	@sed -n '2,9p' Makefile | sed 's/^# //'
@@ -34,8 +36,8 @@ models:
 pull:
 	$(COMPOSE) pull --ignore-buildable
 
-up: init
-	@test -f models/$(MODEL_DIR)/model.safetensors || { echo "Thiếu mô hình: chạy 'make models' trước"; exit 1; }
+up: init models             # máy trống: tự tải mô hình embedding (giảng viên chỉ chạy make up && make test)
+	@test -f models/$(MODEL_DIR)/model.safetensors || { echo "Thiếu mô hình models/$(MODEL_DIR): kiểm mạng rồi chạy lại 'make models'"; exit 1; }
 	$(COMPOSE) up -d --build --remove-orphans
 	@scripts/check-mounts.sh
 	@$(MAKE) --no-print-directory wait
@@ -86,6 +88,15 @@ cdc-tail:
 
 test:                       # RUNS=3 để chạy như giảng viên chấm (mỗi lần rớt <= 1, trung bình >= 8/10, case 4/7/10 đạt cả 3)
 	@python3 tests/acceptance/run.py --runs $(or $(RUNS),1)
+
+demo:
+	@python3 scripts/demo.py
+
+secret-scan:
+	@scripts/secret-scan.sh
+
+clean-room:                 # tổng duyệt máy trống: XÓA volume, clone mới, make up + make test RUNS=3
+	@scripts/clean-room.sh
 
 status:
 	@$(COMPOSE) ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.Ports}}'

@@ -176,7 +176,7 @@ async def _run(kind: str, c: dict, key: str, message: str, go) -> dict:
             tr.end({"status": "error", "error": type(e).__name__})
             if "RateLimit" in type(e).__name__:          # đã thử lại 8 lần mà nhà cung cấp LLM vẫn từ chối
                 log.warning("%s: LLM rate limit sau khi thử lại", kind)
-                raise HTTPException(503, "mô hình ngôn ngữ đang giới hạn tốc độ (rate limit); thử lại sau ít giây",
+                raise HTTPException(503, "nhà cung cấp mô hình từ chối (429: giới hạn tốc độ hoặc đã hết hạn mức quota); thử lại sau",
                                     headers={"Retry-After": "20"}) from None
             log.exception("%s lỗi", kind)
             raise HTTPException(502, f"lỗi khi chạy agent ({type(e).__name__})") from None

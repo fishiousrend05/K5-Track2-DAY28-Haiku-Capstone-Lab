@@ -43,7 +43,7 @@ TASKS = Counter("day28_a2a_tasks_total", "Tác vụ A2A theo kết quả", ["out
 TASK_SECONDS = Histogram("day28_a2a_task_seconds", "Thời gian một tác vụ A2A", buckets=(1, 2, 5, 10, 20, 30, 60, 90))
 AUTH_FAIL = Counter("day28_a2a_auth_failures_total", "POST A2A bị chặn vì thiếu/sai token")
 
-TIMEOUT_S = 60
+TIMEOUT_S = 80                 # < 90 s mà agent-api và verify chờ; đủ cho chuỗi lùi 429 (~66 s)
 TOP_K = 5
 CITE = re.compile(r"\[(DOC-[A-Z]+-\d+)\]")
 SYSTEM = """Bạn là trợ lý nghiên cứu chính sách nội bộ. Trả lời bằng tiếng Việt, tối đa 5 câu, CHỈ dựa trên các tài liệu được cung cấp.
@@ -78,12 +78,15 @@ async def _llm(question: str, hits: list[dict]) -> str:
                 "messages": [{"role": "system", "content": SYSTEM},
                              {"role": "user", "content": f"Câu hỏi: {question}\n\nTài liệu nguồn:\n{sources}"}],
                 "metadata": {"trace_name": "research-agent", "generation_name": "policy-research"}}
-        for attempt in range(4):              # 429 (Gemini free tier 15 RPM) / 5xx: lùi 2, 4, 8 s rồi mới báo lỗi
+        # 429 (Gemini free tier 15 RPM, cửa sổ tới 60 s) / 5xx: lùi 3, 6, 12, 20, 25 s (tổng ~66 s, dưới TIMEOUT_S)
+        # rồi mới báo lỗi. Bản cũ chỉ lùi tổng 14 s nên rớt khi chạy ngay sau make test (lỗi CP7).
+        backoff = [3, 6, 12, 20, 25]
+        for attempt in range(len(backoff) + 1):
             r = await c.post("/v1/chat/completions", json=body)
-            if r.status_code not in (429, 500, 502, 503, 504) or attempt == 3:
+            if r.status_code not in (429, 500, 502, 503, 504) or attempt == len(backoff):
                 break
             ra = r.headers.get("retry-after", "")
-            await asyncio.sleep(min(float(ra), 20) if ra.replace(".", "", 1).isdigit() else 2 ** (attempt + 1))
+            await asyncio.sleep(min(float(ra), 30) if ra.replace(".", "", 1).isdigit() else backoff[attempt])
     if r.status_code != 200:
         raise RuntimeError(f"LLM HTTP {r.status_code}")
     return (r.json()["choices"][0]["message"]["content"] or "").strip()

@@ -1,0 +1,41 @@
+# Demo end-to-end Day28 · 2026-12-17T23:02:28+07:00
+
+[1/7] Chọn một khách và đọc trạng thái hiện tại   (+0s)
+    khách C-1108 (Công ty TNHH Sông Hồng Công nghệ), phân khúc mid (trần 2.000.000.000 đ)
+    CRM credit_vnd = 1.260.000.000 đ · Gold /facts credit_vnd = 1.260.000.000 đ · gold_version = 58
+
+[2/7] Đổi hạn mức trong CRM (Postgres nguồn, đi qua CDC)   (+0s)
+    UPDATE crm.accounts SET credit_vnd = 1.310.000.000 WHERE id = 'C-1108'
+
+[3/7] Chờ Debezium -> Kafka -> Bronze -> Silver -> contract -> Gold công bố   (+1s)
+    gold_version 58 -> 59, /facts/C-1108 credit_vnd = 1.310.000.000 đ sau 42s
+    bản công bố: gold_version=59 published_at=2026-12-17 16:03:07.789384+00:00
+
+[4/7] Analyst hỏi agent về số liệu đã công bố trên Gold   (+43s)
+    hỏi: Theo dữ liệu đã công bố trên Gold, hạn mức tín dụng của khách C-1108 là bao nhiêu và số liệu đó thuộc gold_version nào?
+    công cụ: ['query_gold'] (đọc Gold qua query_gold: True)
+    trả lời: Theo dữ liệu đã công bố trên Gold, hạn mức tín dụng của khách hàng C-1108 (Công ty TNHH Sông Hồng Công nghệ) là **1.310.000.000 VND** (1,31 tỷ VND). Số liệu này thuộc phiên bản **gold_version: 59** (được công bố vào lúc 16:03:07 ngày 17/12/2026 UTC).
+    có số mới 1.310.000.000: True · nêu gold_version 59: True
+
+[5/7] Đề xuất nâng hạn mức: agent dừng chờ người duyệt, chưa ghi ERP   (+62s)
+    hỏi: Tạo yêu cầu nâng hạn mức 30 triệu cho khách C-1108, lý do: khách mở thêm chi nhánh mới.
+    status = approval_required · interrupt = {"action": "create_credit_request", "account_id": "C-1108", "requested_vnd": 30000000, "reason": "Khách mở thêm chi nhánh mới", "message": "Đề nghị tạo yêu cầu nâng hạn mức 30.000.000 VND cho C-1108. Kiểm tra: Công ty TNHH Sông Hồng Công nghệ (mid, active), hạn mức hiện tại 1.310.000.000 VND; CẢNH BÁO: khách đang có 2 yêu cầu submitted chưa xử lý. Duyệt?"}
+    chưa có dòng mới trong erp.credit_requests: True
+
+[6/7] Người có quyền duyệt -> ghi ERP đúng 1 dòng (idempotent)   (+74s)
+    POST /chat/resume approve=true -> 200, status = done
+    trả lời: Yêu cầu nâng hạn mức tín dụng cho khách hàng C-1108 đã được tạo thành công. - **Mã yêu cầu:** `R-4785603085` - **Trạng thái:** `submitted` - **Số tiền đề nghị:** 30.000.000 VND - **Lý do:** Khách mở thêm chi nhánh mới
+    dòng mới trong erp.credit_requests: [['R-4785603085', '30000000', 'submitted']]
+
+[7/7] Trace Langfuse của cuộc hội thoại (agent -> công cụ -> LiteLLM, nối bằng traceparent)   (+77s)
+    session analyst:demo-1797523348: 3 trace
+    danh sách session: http://127.0.0.1:28109/project/day28/sessions/analyst%3Ademo-1797523348
+    - agent-chat [agent-api,analyst,chat] 16 span; công cụ ['query_gold']; span LiteLLM 4 (con của agent-chat: 4)
+      http://127.0.0.1:28109/project/day28/traces/32f741ef5bcd9c8846b5db252673b531
+    - agent-chat [agent-api,analyst,chat] 14 span; công cụ ['create_credit_request']; span LiteLLM 3 (con của agent-chat: 3)
+      http://127.0.0.1:28109/project/day28/traces/6bedd58d6aacd21f6d311e8448b426f8
+    - agent-chat [agent-api,analyst,resume] 17 span; công cụ ['create_credit_request']; span LiteLLM 4 (con của agent-chat: 4)
+      http://127.0.0.1:28109/project/day28/traces/b5a2e88274a7b11ddc83b12d93a9c25e
+    Grafana: http://127.0.0.1:28105/d/day28-overview
+
+KẾT QUẢ DEMO: ĐẠT sau 84s

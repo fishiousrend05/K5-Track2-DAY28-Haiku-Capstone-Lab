@@ -51,7 +51,9 @@ def client():
                 from langfuse import Langfuse
                 _client = Langfuse(public_key=pk, secret_key=sk,
                                    base_url=os.environ.get("LANGFUSE_HOST", "http://langfuse-web:3000"),
-                                   timeout=5, flush_interval=2, mask=_mask, environment="day28")
+                                   # timeout 15 s: gửi ở luồng nền nên không làm chậm chat; 5 s làm rơi lô span khi
+                                   # langfuse-web bận (tổng duyệt máy trống: 1/42 thread mất trace dưới tải)
+                                   timeout=15, flush_interval=2, mask=_mask, environment="day28")
                 log.info("Langfuse: bật trace -> %s", os.environ.get("LANGFUSE_HOST"))
             except Exception as e:                               # SDK lỗi -> tắt trace, agent vẫn chạy
                 log.warning("Langfuse: không khởi tạo được (%s), tắt trace", type(e).__name__)

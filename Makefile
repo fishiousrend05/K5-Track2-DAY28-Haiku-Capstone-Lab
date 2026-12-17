@@ -1,0 +1,69 @@
+# Capstone Day 28. Chạy trong WSL2/Linux/macOS (bash).
+#   make init     sinh .env (bí mật ngẫu nhiên), kiểm .llm.env
+#   make models   tải mô hình embedding vào ./models (một lần)
+#   make up       dựng toàn bộ (idempotent): PROFILES=core để chỉ bật phần core; EMBED=vllm để dùng vLLM
+#   make verify   tự kiểm các chặng đã làm (ghi evidence/)
+#   make test     bộ chấp nhận (CP5+)
+#   make status | logs [S=svc] | stop | clean (XÓA volume)
+SHELL := /usr/bin/env bash
+.SHELLFLAGS := -euo pipefail -c
+.DEFAULT_GOAL := help
+
+PROFILES ?= core,data,agents,obs
+EMBED    ?= tei
+COMPOSE_FILES := -f compose.yaml $(if $(filter vllm,$(EMBED)),-f compose.vllm.yaml,)
+export COMPOSE_PROFILES := $(PROFILES)
+export COMPOSE := docker compose $(COMPOSE_FILES)
+MODEL_DIR ?= paraphrase-multilingual-MiniLM-L12-v2
+
+.PHONY: help init models pull up wait bootstrap verify verify-cp1 test status logs stop down clean
+
+help:
+	@sed -n '2,8p' Makefile | sed 's/^# //'
+
+init:
+	@chmod +x scripts/*.sh postgres/init/*.sh
+	@scripts/init-env.sh
+
+models:
+	@scripts/download-models.sh
+
+pull:
+	$(COMPOSE) pull --ignore-buildable
+
+up: init
+	@test -f models/$(MODEL_DIR)/model.safetensors || { echo "Thiếu mô hình: chạy 'make models' trước"; exit 1; }
+	$(COMPOSE) up -d --build --remove-orphans
+	@$(MAKE) --no-print-directory wait
+	@$(MAKE) --no-print-directory bootstrap
+	@$(COMPOSE) ps --format 'table {{.Service}}\t{{.State}}\t{{.Health}}'
+
+wait:
+	@scripts/wait-healthy.sh 600
+
+bootstrap:
+	@scripts/bootstrap-litellm.sh
+
+verify: verify-cp1
+
+verify-cp1:
+	@scripts/verify-cp1.sh
+
+test:
+	@echo "make test: bộ chấp nhận sẽ có từ CP5 (tests/)"; exit 1
+
+status:
+	@$(COMPOSE) ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.Ports}}'
+	@docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' $$($(COMPOSE) ps -q) 2>/dev/null || true
+
+logs:
+	$(COMPOSE) logs -f --tail=200 $(S)
+
+stop:
+	$(COMPOSE) stop
+
+down:
+	$(COMPOSE) down --remove-orphans
+
+clean:
+	$(COMPOSE) down -v --remove-orphans

@@ -1,0 +1,24 @@
+# Tùy chọn: dùng vLLM thay TEI cho service `embedding` (đúng tham chiếu đặc tả, tốn ~3,5 GiB RAM).
+# Dùng: make up EMBED=vllm   (Makefile thêm -f compose.vllm.yaml)
+services:
+  embedding:
+    image: vllm/vllm-openai-cpu:v0.35.0
+    command:
+      - --model
+      - /models/${EMBED_MODEL_DIR:-paraphrase-multilingual-MiniLM-L12-v2}
+      - --runner
+      - pooling
+      - --served-model-name
+      - embed
+      - --max-model-len
+      - "512"
+      - --port
+      - "80"
+    environment:
+      HF_HUB_OFFLINE: "1"
+      VLLM_CPU_KVCACHE_SPACE: "1"
+    mem_limit: 5g
+    memswap_limit: 5g
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/health', timeout=4)"]
+      start_period: 120s

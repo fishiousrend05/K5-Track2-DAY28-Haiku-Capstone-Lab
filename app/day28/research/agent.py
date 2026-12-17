@@ -74,11 +74,16 @@ async def _llm(question: str, hits: list[dict]) -> str:
     sources = "\n\n".join(f"[{h['doc_id']}] {h['title']}\n{h['snippet']}" for h in hits)
     async with httpx.AsyncClient(base_url=env("LITELLM_URL", "http://litellm:4000"), timeout=45,
                                  headers={"Authorization": f"Bearer {env('LITELLM_KEY')}"}) as c:
-        r = await c.post("/v1/chat/completions", json={
-            "model": "llm", "temperature": 0, "max_tokens": 600,
-            "messages": [{"role": "system", "content": SYSTEM},
-                         {"role": "user", "content": f"Câu hỏi: {question}\n\nTài liệu nguồn:\n{sources}"}],
-            "metadata": {"trace_name": "research-agent", "generation_name": "policy-research"}})
+        body = {"model": "llm", "temperature": 0, "max_tokens": 600,
+                "messages": [{"role": "system", "content": SYSTEM},
+                             {"role": "user", "content": f"Câu hỏi: {question}\n\nTài liệu nguồn:\n{sources}"}],
+                "metadata": {"trace_name": "research-agent", "generation_name": "policy-research"}}
+        for attempt in range(4):              # 429 (Gemini free tier 15 RPM) / 5xx: lùi 2, 4, 8 s rồi mới báo lỗi
+            r = await c.post("/v1/chat/completions", json=body)
+            if r.status_code not in (429, 500, 502, 503, 504) or attempt == 3:
+                break
+            ra = r.headers.get("retry-after", "")
+            await asyncio.sleep(min(float(ra), 20) if ra.replace(".", "", 1).isdigit() else 2 ** (attempt + 1))
     if r.status_code != 200:
         raise RuntimeError(f"LLM HTTP {r.status_code}")
     return (r.json()["choices"][0]["message"]["content"] or "").strip()

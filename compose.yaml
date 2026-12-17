@@ -518,5 +518,47 @@ services:
       - "127.0.0.1:28111:8000"
     networks: [agents-net, obs-net]
 
-  # agents (CP5): sandbox-runner, agent-api
+  # ---------------------------------------------------------------- CP5 · agent-api + sandbox
+  sandbox-runner:            # tạo container tạm cho mỗi lần chạy mã; KHÔNG publish cổng, chỉ trên sandbox-net (internal)
+    <<: *mcp
+    command: ["uvicorn", "day28.sandbox.runner:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    user: "0:0"                # cần đọc docker.sock (rủi ro đã biết, xem docs/CP5-DESIGN.md H11)
+    environment:
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?run make init}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [sandbox-net]
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  agent-api:
+    <<: *mcp
+    command: ["uvicorn", "day28.agent.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+      mcp-data: { condition: service_healthy }
+      mcp-knowledge: { condition: service_healthy }
+      mcp-actions: { condition: service_healthy }
+      research-agent: { condition: service_healthy }
+      sandbox-runner: { condition: service_healthy }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?run make init}
+      PGHOST: postgres
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?run make init}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD:?run make init}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?run make init}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_MCP_URL: http://litellm:4000/mcp/
+      LITELLM_KEY: ${LITELLM_KEY_AGENT}
+      SANDBOX_URL: http://sandbox-runner:8000
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:?run make init}
+      RESEARCH_AGENT_URL: http://research-agent:8000/
+      A2A_TOKEN: ${A2A_TOKEN:?run make init}
+    ports:
+      - "127.0.0.1:28101:8000"
+    networks: [core-net, agents-net, obs-net, sandbox-net]
+    mem_limit: 512m
+    memswap_limit: 512m
+
   # obs:    prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker

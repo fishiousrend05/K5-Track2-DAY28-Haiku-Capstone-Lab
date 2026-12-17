@@ -65,7 +65,7 @@ mkdir -p "$SRC/evidence/acceptance"; cp "$DEST"/evidence/acceptance/*.txt "$SRC/
 
 rec ""; rec "== 6. make verify CHAOS=0 ($(ts))"
 sleep 60
-make verify CHAOS=0 > "$DEST/make-verify.log" 2>&1 || fail=1
+make -k verify CHAOS=0 > "$DEST/make-verify.log" 2>&1 || fail=1      # -k: một chặng lỗi vẫn chạy các chặng sau
 grep -E "verify —|^== kết quả|\[FAIL\]" "$DEST/make-verify.log" | sed 's/^/  /' | tee -a "$LOG" >/dev/null
 
 rec ""; rec "== 7. RAM ($(ts))"

@@ -24,6 +24,8 @@ while IFS= read -r line; do
   else
     case "$key" in
       LITELLM_MASTER_KEY|LITELLM_KEY_*) value="sk-$(rand_hex)" ;;   # LiteLLM yêu cầu tiền tố sk-
+      AIRFLOW_FERNET_KEY)                                            # Fernet: base64 url-safe của 32 byte
+        value="$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" ;;
       *) value="$(rand_hex)" ;;
     esac
   fi

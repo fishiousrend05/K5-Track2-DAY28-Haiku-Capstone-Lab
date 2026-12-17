@@ -1,0 +1,69 @@
+# Data contract (kiểu ODCS v3) cho Silver accounts. Mỗi quy tắc sql trả về CÁC DÒNG VI PHẠM; đạt khi = mustBe (0).
+apiVersion: v3.0.0
+kind: DataContract
+id: vin-day28-silver-accounts
+name: Silver CRM accounts
+version: 1.0.0
+status: active
+description:
+  purpose: Khách hàng CRM bản mới nhất theo khóa; nguồn cho gold/account_facts.
+schema:
+  - name: accounts
+    physicalName: silver/accounts
+    properties:
+      - {name: id, logicalType: string, required: true, unique: true}
+      - {name: display_name, logicalType: string, required: true}
+      - {name: region, logicalType: string, required: true}
+      - {name: segment, logicalType: string, required: true}
+      - {name: status, logicalType: string, required: true}
+      - {name: credit_vnd, logicalType: integer, required: true}
+    quality:
+      - name: accounts_not_empty
+        type: sql
+        description: Bảng không rỗng.
+        query: SELECT 'accounts' AS dataset WHERE (SELECT count(*) FROM accounts) = 0
+        mustBe: 0
+      - name: accounts_id_unique
+        type: sql
+        description: Mã khách hàng duy nhất.
+        query: SELECT id, count(*) AS n FROM accounts GROUP BY id HAVING count(*) > 1
+        mustBe: 0
+      - name: accounts_id_format
+        type: sql
+        description: Mã khách hàng dạng C-<số>.
+        query: SELECT id FROM accounts WHERE id IS NULL OR NOT regexp_full_match(id, 'C-[0-9]+')
+        mustBe: 0
+      - name: accounts_display_name_not_empty
+        type: sql
+        description: Tên khách hàng không rỗng.
+        query: SELECT id FROM accounts WHERE display_name IS NULL OR trim(display_name) = ''
+        mustBe: 0
+      - name: accounts_region_not_empty
+        type: sql
+        description: Vùng không rỗng.
+        query: SELECT id FROM accounts WHERE region IS NULL OR trim(region) = ''
+        mustBe: 0
+      - name: accounts_segment_domain
+        type: sql
+        description: Phân khúc thuộc {sme, mid, enterprise}.
+        query: SELECT id, segment FROM accounts WHERE segment IS NULL OR segment NOT IN ('sme', 'mid', 'enterprise')
+        mustBe: 0
+      - name: accounts_status_domain
+        type: sql
+        description: Trạng thái thuộc {active, paused, pending}.
+        query: SELECT id, status FROM accounts WHERE status IS NULL OR status NOT IN ('active', 'paused', 'pending')
+        mustBe: 0
+      - name: accounts_credit_non_negative
+        type: sql
+        description: Hạn mức là số không âm.
+        query: SELECT id, credit_vnd FROM accounts WHERE credit_vnd IS NULL OR credit_vnd < 0
+        mustBe: 0
+      - name: accounts_credit_within_segment_cap
+        type: sql
+        description: Hạn mức không vượt trần phân khúc (sme 400 triệu, mid 2 tỷ, enterprise 10 tỷ; DOC-CREDIT-02).
+        query: >
+          SELECT id, segment, credit_vnd,
+                 CASE segment WHEN 'sme' THEN 400000000 WHEN 'mid' THEN 2000000000 ELSE 10000000000 END AS cap_vnd
+          FROM accounts
+          WHERE credit_vnd > CASE segment WHEN 'sme' THEN 400000000 WHEN 'mid' THEN 2000000000 ELSE 10000000000 END
+        mustBe: 0

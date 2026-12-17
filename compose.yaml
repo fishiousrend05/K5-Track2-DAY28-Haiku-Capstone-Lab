@@ -22,6 +22,35 @@ volumes:
   minio-data: {}
   qdrant-data: {}
   kafka-data: {}
+  airflow-logs: {}
+
+x-airflow: &airflow         # cấu hình chung cho airflow-init, airflow (webserver), airflow-scheduler
+  image: apache/airflow:2.11.1-python3.11
+  profiles: [data]
+  user: "50000:0"
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?run make init}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET:?run make init}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__CORE__SENSITIVE_VAR_CONN_NAMES: pipeline_token      # che giá trị trong log task
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"
+    AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: "30"
+    AIRFLOW__WEBSERVER__WORKERS: "2"
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+    AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
+    AIRFLOW_VAR_PIPELINE_TOKEN: ${PIPELINE_TOKEN}
+    AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?run make init}
+    PIPELINE_URL: http://pipeline:8000
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags:ro
+    - airflow-logs:/opt/airflow/logs
+  networks: [core-net]
+  logging: *logging
 
 x-app: &app                 # image Python dùng chung cho mọi service tự viết (app/Dockerfile)
   image: vin-day28/app:dev
@@ -105,12 +134,23 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      PIPELINE_S3_SECRET: ${PIPELINE_S3_SECRET:?run make init}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -e
         mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
         for b in lake artifacts langfuse; do mc mb --ignore-existing "local/$$b"; done
+        # user riêng cho pipeline: chỉ đọc/ghi bucket lake (tối thiểu quyền, không dùng root)
+        printf '%s' '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::lake","arn:aws:s3:::lake/*"]}]}' > /tmp/lake-rw.json
+        mc admin policy create local lake-rw /tmp/lake-rw.json >/dev/null
+        mc admin user add local pipeline "$$PIPELINE_S3_SECRET" >/dev/null
+        # image Chainguard không có grep: kiểm bằng case của shell (attach lần 2 sẽ lỗi nên phải kiểm trước)
+        case "$$(mc admin user info local pipeline)" in
+          *lake-rw*) ;;
+          *) mc admin policy attach local lake-rw --user pipeline >/dev/null ;;
+        esac
+        echo "minio-init: user pipeline -> policy lake-rw"
         mc ls local
     networks: [core-net]
     mem_limit: 128m
@@ -153,6 +193,7 @@ services:
       - "2"
       - --max-batch-tokens
       - "2048"
+      - --auto-truncate        # lưới an toàn: pipeline đã cắt đoạn <128 token (MiniLM), câu hỏi dài không làm 413
     environment:
       HF_HUB_OFFLINE: "1"
     volumes:
@@ -305,7 +346,94 @@ services:
     restart: "no"
     logging: *logging
 
-  # ---------------------------------------------------------------- CP3+ (thêm dần)
-  # data:   airflow, airflow-scheduler, pipeline
+  # ---------------------------------------------------------------- CP3 · lakehouse + Airflow
+  pipeline:
+    <<: *app
+    profiles: [data]
+    depends_on:
+      kafka: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+    command: ["uvicorn", "day28.pipeline.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
+    environment:
+      PIPELINE_TOKEN: ${PIPELINE_TOKEN:?run make init}
+      KAFKA_BOOTSTRAP: kafka:9092
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: pipeline
+      S3_SECRET_KEY: ${PIPELINE_S3_SECRET}
+      PGHOST: postgres
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_KEY: ${LITELLM_KEY_PIPELINE}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY}
+      DOCS_DIR: /docs
+      CONTRACTS_DIR: /contracts
+    volumes:
+      - ./data/docs:/docs:ro
+      - ./contracts:/contracts:ro
+    ports:
+      - "127.0.0.1:28116:8000"
+    networks: [core-net, agents-net, obs-net]
+    mem_limit: 2g
+    memswap_limit: 2g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  airflow-init:              # chạy một lần: migrate metadata DB + tạo user admin (idempotent)
+    <<: *airflow
+    depends_on:
+      postgres: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        airflow db migrate >/dev/null
+        if airflow users list 2>/dev/null | grep -qw admin; then echo "airflow-init: user admin đã có"
+        else airflow users create --username admin --password "$$AIRFLOW_ADMIN_PASSWORD" --firstname Day28 --lastname Admin \
+               --role Admin --email admin@example.invalid >/dev/null && echo "airflow-init: tạo user admin"; fi
+    mem_limit: 768m
+    memswap_limit: 768m
+    restart: "no"
+
+  airflow:                   # webserver + REST API (basic auth)
+    <<: *airflow
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["webserver"]
+    ports:
+      - "127.0.0.1:28102:8080"
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+      pipeline: { condition: service_healthy }
+    command: ["scheduler"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8974/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
   # agents: mcp-data, mcp-knowledge, mcp-actions, research-agent, sandbox-runner, agent-api
   # obs:    prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker

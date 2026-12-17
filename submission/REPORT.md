@@ -188,5 +188,5 @@ Lịch sử git: mỗi chặng một nhánh (`cp1-core` … `cp7-handover`, vẫ
 ```
 $ git log --format='%an' | sort | uniq -c
       7 Haiduongcable      # commit của đề bài gốc (repo khởi đầu)
-     19 fishiousrend05     # CP1–CP7: 11 commit chặng, 7 merge commit, 1 sửa báo cáo
+     20 fishiousrend05     # CP1–CP7: 11 commit chặng, 7 merge commit, 2 commit sửa báo cáo/TEAM
 ```

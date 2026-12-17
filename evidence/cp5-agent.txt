@@ -1,0 +1,103 @@
+CP5 agent-api/sandbox verify — 2026-12-16T18:06:31+07:00
+
+== containers
+SERVICE             STATE     <no value>
+agent-api           running   healthy
+mcp-actions         running   healthy
+mcp-data            running   healthy
+mcp-knowledge       running   healthy
+research-agent      running   healthy
+sandbox-runner      running   healthy
+  [PASS] agent-api healthy (healthy)
+  [PASS] sandbox-runner healthy (healthy)
+
+== cứng hóa sandbox-runner (H11) và mạng
+  [PASS] sandbox-runner không publish cổng nào (0)
+  [PASS] sandbox-runner chỉ trên sandbox-net (vin-day28_sandbox-net)
+  [PASS] sandbox-net internal (không ra Internet) (true)
+  [PASS] sandbox-runner read_only + cap_drop ALL + no-new-privileges (true [ALL] [no-new-privileges:true])
+  [PASS] agent-api read_only + cap_drop ALL + 512 MiB (true [ALL] 536870912)
+  [PASS] bản thân sandbox-runner không ra được Internet (blocked)
+  [PASS] service ngoài sandbox-net (mcp-data) không tới được sandbox-runner (blocked)
+  [PASS] sandbox-runner /run không có SANDBOX_TOKEN -> 401 (401)
+
+== xác thực và đăng nhập (H15, lớp quyền 1)
+  [PASS] /health (200)
+  [PASS] đăng nhập analyst và viewer -> JWT
+  [PASS] sai mật khẩu -> 401 (401)
+  [PASS] user không tồn tại -> 401 (cùng thông báo) (401)
+  [PASS] day28_agent_login_failures_total tăng 2 (2)
+  [PASS] /chat không token -> 401 (401)
+  [PASS] /chat token rác -> 401 (401)
+  [PASS] JWT hết hạn -> 401 (401)
+  [PASS] JWT ký bằng khóa khác -> 401 (401)
+  [PASS] JWT role=research không dùng agent-api -> 403 (403)
+  [PASS] thread_id lạ -> 422 (422)
+  [PASS] message rỗng -> 422 (422)
+
+== /tools/call: đối chiếu sự thật, cùng lớp quyền 1 (H13)
+  [PASS] analyst read_crm C-1009 khớp SQL (771000000)
+  [PASS] tool lạ -> 404 (404)
+  [PASS] viewer read_erp -> 403 (403)
+  [PASS] viewer ask_research_agent -> 403 (403)
+  [PASS] viewer create_credit_request -> 403 (403)
+  [PASS] analyst ghi qua /tools/call -> 409 (phải qua duyệt người) (409)
+  [PASS] không có dòng nào từ đường tắt (0)
+  [PASS] tham số sai -> 422 (lỗi từ MCP server) (422)
+
+== duyệt người và bộ nhớ Postgres (H5, H8)
+  [PASS] viewer /chat/resume -> 403 (kiểm vai trò trước) (403)
+  [PASS] resume thread không chờ duyệt -> 409 (409)
+  [PASS] chat thật (1 lời gọi LLM) -> done (done)
+  [PASS] chat gọi read_crm
+  [PASS] câu trả lời có vùng đúng (Cần Thơ)
+  [PASS] GET /threads/verify-cp5-1306630699 của chủ thread: có message (True)
+  [PASS] viewer xem thread của analyst -> 404 (khóa thread = sub:thread) (404)
+  [PASS] checkpoint nằm trong Postgres db agent (thread_id analyst:verify-cp5-1306630699) (t)
+  [PASS] bảng checkpoint thuộc agent_state (agent_state)
+
+== cổng ý định và kiểm tham số ghi (H4)
+  [PASS] write_intent: 5/5 câu mẫu đúng (công cụ ghi chỉ có khi người dùng tự yêu cầu) (5 5)
+  [PASS] bộ đọc số tiếng Việt: 6/6 (tham số ghi phải khớp số người dùng nêu) (6 6)
+
+== sandbox: cô lập từng lần chạy (H10)
+  probe: {"runtime": "runc", "available_runtimes": ["io.containerd.runc.v2", "nvidia", "runc"], "gvisor": false, "kernel": "6.18.54.1-microsoft-standard-WSL2"}
+  [PASS] runtime sandbox khớp docker info (gVisor: không có trên máy này) (runc)
+  [PASS] container sandbox: network none, rootfs ro, cap_drop ALL, user 65534, pids 64, 128 MiB (none True ['ALL'] 65534:65534 64 134217728)
+  [PASS] tính đúng: sum(1..100) (5050 0)
+  [PASS] chạy bằng uid/gid 65534 (65534 65534)
+  [PASS] không có mạng (connect 1.1.1.1) (blocked)
+  [PASS] gọi mạng -> exit≠0 và stderr có lỗi thật (URLError) (True True)
+  [PASS] rootfs chỉ đọc (True)
+  [PASS] CapEff=0 và NoNewPrivs=1 (0000000000000000 1)
+  [PASS] /tmp tmpfs rw,nosuid,noexec (rw,nosuid,noexec)
+  [PASS] vòng lặp vô hạn bị kill sau 10 s (timed_out, exit 137) (True 137 True)
+  [PASS] cấp 400 MB vượt giới hạn 128 MiB -> thất bại (exit 137, oom_killed=True) (True)
+  [PASS] pids_limit chặn tạo luồng (dừng ở 63 < 64)
+  [PASS] stdout bị cắt ở ~4000 ký tự (True)
+  [PASS] 3 lần chạy song song: 2 chạy, 1 bị 429 (semaphore 2) (1)
+  [PASS] không còn container sandbox sót lại (0)
+    day28_sandbox_runs_total{outcome="ok"} 21.0
+    day28_sandbox_runs_total{outcome="error"} 8.0
+    day28_sandbox_runs_total{outcome="timeout"} 1.0
+    day28_sandbox_runs_total{outcome="oom"} 1.0
+  [PASS] metric day28_sandbox_runs_total có outcome timeout
+
+== metrics và log
+  [PASS] metric day28_agent_chats_total
+  [PASS] metric day28_agent_chat_seconds_bucket
+  [PASS] metric day28_agent_tool_denied_total
+  [PASS] metric day28_agent_tool_calls_total
+  [PASS] metric day28_agent_login_failures_total
+    day28_agent_tool_denied_total{role="viewer",tool="read_erp"} 3.0
+    day28_agent_tool_denied_total{role="viewer",tool="create_credit_request"} 2.0
+    day28_agent_tool_denied_total{role="viewer",tool="ask_research_agent"} 1.0
+    day28_agent_tool_calls_total{outcome="ok",tool="read_crm"} 3.0
+    day28_agent_tool_calls_total{outcome="denied",tool="read_erp"} 1.0
+    day28_agent_tool_calls_total{outcome="ok",tool="run_python"} 2.0
+    day28_agent_tool_calls_total{outcome="ok",tool="ask_research_agent"} 1.0
+    day28_agent_tool_calls_total{outcome="ok",tool="get_document"} 1.0
+    day28_agent_chats_total{outcome="done"} 8.0
+  [PASS] log agent-api + sandbox-runner (223 dòng) không chứa giá trị nào trong 29 bí mật/JWT
+
+== kết quả: 63 PASS, 0 FAIL

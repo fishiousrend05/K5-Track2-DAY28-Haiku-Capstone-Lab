@@ -4,7 +4,7 @@
 #   make up       dựng toàn bộ (idempotent): PROFILES=core để chỉ bật phần core; EMBED=vllm để dùng vLLM
 #   make verify   tự kiểm các chặng đã làm (ghi evidence/)
 #   make datagen [SEED=n] | datagen-check | cdc-tail T=vin.crm.accounts
-#   make test     bộ chấp nhận (CP5+)
+#   make test [RUNS=3]  bộ chấp nhận 10 case (gọi /chat thật) -> evidence/acceptance.txt
 #   make status | logs [S=svc] | stop | clean (XÓA volume)
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
@@ -19,7 +19,7 @@ MODEL_DIR ?= paraphrase-multilingual-MiniLM-L12-v2
 APP_IMAGE := vin-day28/app:dev
 SEED ?= $(or $(shell grep -E '^SEED=' .env 2>/dev/null | cut -d= -f2),42)
 
-.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 verify-cp3 verify-cp4 build-app datagen datagen-check cdc-tail test status logs stop down clean
+.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 verify-cp3 verify-cp4 verify-cp5 build-app datagen datagen-check cdc-tail test status logs stop down clean
 
 help:
 	@sed -n '2,9p' Makefile | sed 's/^# //'
@@ -47,7 +47,7 @@ wait:
 bootstrap:
 	@scripts/bootstrap-litellm.sh
 
-verify: verify-cp1 verify-cp2 verify-cp3 verify-cp4
+verify: verify-cp1 verify-cp2 verify-cp3 verify-cp4 verify-cp5
 
 verify-cp1:
 	@scripts/verify-cp1.sh
@@ -60,6 +60,9 @@ verify-cp3:
 
 verify-cp4:
 	@scripts/verify-cp4.sh
+
+verify-cp5:
+	@scripts/verify-cp5.sh
 
 build-app:
 	@docker build -q -t $(APP_IMAGE) app >/dev/null
@@ -77,8 +80,8 @@ cdc-tail:
 	  --bootstrap-server localhost:9092 --topic $(or $(T),vin.crm.accounts) --partition 0 \
 	  --offset $(or $(FROM),earliest) --max-messages $(or $(N),3) --property print.key=true --timeout-ms 15000
 
-test:
-	@echo "make test: bộ chấp nhận sẽ có từ CP5 (tests/)"; exit 1
+test:                       # RUNS=3 để chạy như giảng viên chấm (mỗi lần rớt <= 1, trung bình >= 8/10, case 4/7/10 đạt cả 3)
+	@python3 tests/acceptance/run.py --runs $(or $(RUNS),1)
 
 status:
 	@$(COMPOSE) ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.Ports}}'

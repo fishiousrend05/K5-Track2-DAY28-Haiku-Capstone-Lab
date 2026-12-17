@@ -87,7 +87,7 @@ CP7 không thêm service mới. Việc của CP7: chứng minh cả hệ thống
 | Demo | ĐẠT, 84 s: Gold v58 → v59 sau 42 s, `query_gold` đúng số, 1 dòng ERP, 3 trace | `evidence/cp7-demo.txt` |
 | Bí mật | sạch ở mọi lượt | `make secret-scan` |
 | D8 đổi model | **chưa chạy**: hết hạn mức ngày | REPORT mục 10 |
-| PR vào `main` | làm trên web (máy không có `gh`) | |
+| Gộp vào `main` | 7 merge commit `--no-ff` theo thứ tự CP1→CP7, `main` trùng nội dung `cp7-handover` (0 dòng khác) | `git log --graph main` |
 
 ### Lỗi thật đã gặp
 

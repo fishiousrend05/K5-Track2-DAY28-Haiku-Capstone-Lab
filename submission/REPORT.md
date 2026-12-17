@@ -183,10 +183,10 @@ Chọn từ phần "lỗi thật" của `docs/CP1-DESIGN.md` … `docs/CP7-DESIG
 
 Làm một người, labcoach cho phép (TEAM.md). Một người đảm nhận mọi vai: Platform, Data, Gateway/Tools, Agent, Observability, Tích hợp/Báo cáo.
 
-Lịch sử git: mỗi chặng một nhánh (`cp1-core` … `cp7-handover`), mỗi nhánh một Pull Request vào `main`, gộp bằng merge commit (không squash). Lập trình có trợ lý AI (Claude Code); các commit ghi `Co-Authored-By` tương ứng. Mọi thiết kế được duyệt trước khi làm, mọi kết quả được chạy thật và lưu ở `evidence/`.
+Lịch sử git: mỗi chặng một nhánh (`cp1-core` … `cp7-handover`, vẫn giữ trên GitHub), gộp lần lượt vào `main` bằng merge commit `--no-ff` (không squash, không force-push), nên mỗi chặng hiện rõ trong `git log --graph`. Không có Pull Request trên GitHub: làm một người nên không có người review, và máy không có GitHub CLI. Lập trình có trợ lý AI (Claude Code); các commit ghi `Co-Authored-By` tương ứng. Mọi thiết kế được duyệt trước khi làm, mọi kết quả được chạy thật và lưu ở `evidence/`.
 
 ```
 $ git log --format='%an' | sort | uniq -c
       7 Haiduongcable      # commit của đề bài gốc (repo khởi đầu)
-     11 fishiousrend05     # CP1–CP7
+     19 fishiousrend05     # CP1–CP7: 11 commit chặng, 7 merge commit, 1 sửa báo cáo
 ```

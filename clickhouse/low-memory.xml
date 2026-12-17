@@ -1,0 +1,37 @@
+<!-- ClickHouse cho Langfuse trên máy 16 GB (docs/CP6-DESIGN.md I8): ít RAM, không ghi bảng log hệ thống liên tục. -->
+<clickhouse>
+    <logger>
+        <level>warning</level>
+        <console>1</console>
+    </logger>
+    <!-- Docker không có IPv6: chỉ nghe IPv4, tránh cảnh báo Listen [::] lúc khởi động -->
+    <listen_host>0.0.0.0</listen_host>
+    <!-- ClickHouse đọc giới hạn cgroup của container (mem_limit), lấy 70% làm trần cho toàn server -->
+    <max_server_memory_usage_to_ram_ratio>0.7</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>134217728</mark_cache_size>
+    <index_mark_cache_size>33554432</index_mark_cache_size>
+    <uncompressed_cache_size>0</uncompressed_cache_size>
+    <primary_index_cache_size>33554432</primary_index_cache_size>
+    <concurrent_threads_soft_limit_num>4</concurrent_threads_soft_limit_num>
+    <!-- KHÔNG hạ background_pool_size: pool x ratio phải >= number_of_free_entries_in_pool_to_execute_mutation (20),
+         nếu không server dừng ở sanity check lúc khởi động (lỗi thật đã gặp, CP6) -->
+    <background_schedule_pool_size>8</background_schedule_pool_size>
+    <!-- bảng log hệ thống: tốn RAM/đĩa, Langfuse không cần -->
+    <query_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <part_log remove="1"/>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <metric_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <session_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <asynchronous_insert_log remove="1"/>
+    <backup_log remove="1"/>
+    <blob_storage_log remove="1"/>
+    <latency_log remove="1"/>
+    <error_log remove="1"/>
+    <query_metric_log remove="1"/>
+</clickhouse>

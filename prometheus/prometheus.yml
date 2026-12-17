@@ -1,0 +1,45 @@
+# Prometheus · Capstone Day 28. Đúng 10 job (docs/CP6-DESIGN.md I3); Prometheus chỉ ở obs-net.
+# Không job nào cần khóa: /metrics tự viết không chứa dữ liệu nhạy cảm; LiteLLM đã tắt auth cho /metrics/ (CP1 D13).
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    project: vin-day28
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  - job_name: agent-api
+    static_configs: [{ targets: ["agent-api:8000"] }]
+
+  # sandbox-runner chỉ ở sandbox-net (internal): scrape QUA agent-api, runner lỗi -> 502 -> up=0 (I4)
+  - job_name: sandbox-runner
+    metrics_path: /internal/sandbox-metrics
+    static_configs: [{ targets: ["agent-api:8000"] }]
+
+  - job_name: mcp-data
+    static_configs: [{ targets: ["mcp-data:8000"] }]
+
+  - job_name: mcp-knowledge
+    static_configs: [{ targets: ["mcp-knowledge:8000"] }]
+
+  - job_name: mcp-actions
+    static_configs: [{ targets: ["mcp-actions:8000"] }]
+
+  - job_name: research-agent
+    static_configs: [{ targets: ["research-agent:8000"] }]
+
+  - job_name: pipeline
+    static_configs: [{ targets: ["pipeline:8000"] }]
+
+  - job_name: litellm
+    metrics_path: /metrics/          # không có dấu / cuối thì 307 (TROUBLESHOOTING)
+    static_configs: [{ targets: ["litellm:4000"] }]
+
+  - job_name: grafana
+    static_configs: [{ targets: ["grafana:3000"] }]
+
+  - job_name: prometheus
+    static_configs: [{ targets: ["127.0.0.1:9090"] }]

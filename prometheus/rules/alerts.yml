@@ -1,0 +1,79 @@
+# Alert (docs/CP6-DESIGN.md mục 5). Chỉ trạng thái Prometheus (pending/firing), không có Alertmanager (I7).
+# Kiểm "không báo sai lúc nhàn rỗi" và bài chaos (tắt pipeline) nằm trong scripts/verify-cp6.sh.
+groups:
+  - name: day28-availability
+    rules:
+      - alert: ScrapeDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Không scrape được {{ $labels.job }}"
+          description: "Prometheus không lấy được /metrics của {{ $labels.job }} ({{ $labels.instance }}) hơn 1 phút."
+
+  - name: day28-data
+    rules:
+      - alert: PipelineStalled
+        # tính tuổi trực tiếp, không đọc recording rule (nhóm 30s): hai nhóm lệch pha nên giá trị có thể trễ 15s,
+        # làm promtool test lúc đạt lúc trượt. Cùng công thức với slo:pipeline_bronze_heartbeat_age:seconds.
+        expr: time() - max_over_time(day28_pipeline_step_last_success_seconds{step="bronze"}[15m]) > 180
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Pipeline CDC ngừng chạy"
+          description: "Bước bronze không chạy thành công {{ $value | humanizeDuration }} (bình thường mỗi phút). Kiểm pipeline và Airflow."
+      - alert: PipelineNoHeartbeat
+        # pipeline chưa từng chạy bronze trong 15 phút (ví dụ Airflow không lên): không có chuỗi nào để tính tuổi
+        expr: absent_over_time(day28_pipeline_step_last_success_seconds{step="bronze"}[15m])
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Không thấy nhịp tim bronze trong 15 phút"
+      - alert: CdcDelayHigh
+        # chỉ xét lần công bố còn mới (< 15 phút): nhàn rỗi thì không công bố, giá trị cũ không được làm alert kêu mãi
+        expr: day28_pipeline_cdc_delay_seconds > 300 and on() (time() - day28_pipeline_published_seconds) < 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Độ trễ CDC đầu-cuối {{ $value | humanizeDuration }} (> 5 phút)"
+      - alert: ContractViolation
+        expr: sum(increase(day28_pipeline_contract_violations_total[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Data contract chặn công bố Gold"
+          description: "Có vi phạm contract trong 10 phút qua: Gold giữ phiên bản cũ, bản ghi lỗi vào quarantine. Cần người xem."
+
+  - name: day28-agent
+    rules:
+      - alert: AgentErrorBudgetBurnFast
+        # burn rate 14,4 trên 2 cửa sổ (5m và 1h): hết 2% ngân sách lỗi 30 ngày trong 1 giờ
+        expr: slo:agent_chat_errors:ratio_rate5m > (14.4 * 0.01) and slo:agent_chat_errors:ratio_rate1h > (14.4 * 0.01)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Agent đốt ngân sách lỗi nhanh ({{ $value | humanizePercentage }} lượt chat lỗi)"
+      - alert: AgentErrorBudgetBurnSlow
+        expr: slo:agent_chat_errors:ratio_rate30m > (6 * 0.01) and slo:agent_chat_errors:ratio_rate6h > (6 * 0.01)
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Agent đốt ngân sách lỗi chậm nhưng liên tục"
+      - alert: AgentLatencySLO
+        expr: slo:agent_chat_latency_good:ratio_15m < 0.95
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Dưới 95% lượt chat xong trong 30 s ({{ $value | humanizePercentage }})"
+      - alert: McpToolErrors
+        expr: slo:mcp_tool_errors:ratio_rate15m > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Công cụ MCP lỗi {{ $value | humanizePercentage }} (> 5%)"
+      - alert: LlmUpstreamErrors
+        # Gemini free tier giới hạn 15 request/phút: 429 kéo dài là thật sự thiếu hạn mức, không phải lỗi agent
+        expr: slo:llm_upstream_failures:ratio_rate10m > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Nhà cung cấp LLM trả lỗi {{ $value | humanizePercentage }} (429/5xx) qua LiteLLM"

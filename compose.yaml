@@ -23,6 +23,9 @@ volumes:
   qdrant-data: {}
   kafka-data: {}
   airflow-logs: {}
+  prom-data: {}
+  grafana-data: {}
+  clickhouse-data: {}
 
 x-airflow: &airflow         # cấu hình chung cho airflow-init, airflow (webserver), airflow-scheduler
   image: apache/airflow:2.11.1-python3.11
@@ -74,6 +77,48 @@ x-mcp: &mcp                 # MCP server / research-agent: cùng image, profile 
     retries: 20
     start_period: 10s
   restart: unless-stopped
+
+x-langfuse-env: &langfuse-env  # chung cho langfuse-web và langfuse-worker
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD}@postgres:5432/langfuse
+  SALT: ${LANGFUSE_SALT:?run make init}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?run make init}
+  TELEMETRY_ENABLED: "false"
+  HOSTNAME: 0.0.0.0
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run make init}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD:?run make init}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_SECRET:?run make init}
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_S3_SECRET:?run make init}
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+
+x-langfuse: &langfuse      # langfuse-web và langfuse-worker: Postgres + MinIO ở core-net, ClickHouse + Redis ở obs-net
+  profiles: [obs]
+  depends_on:
+    postgres: { condition: service_healthy }
+    minio: { condition: service_healthy }
+    clickhouse: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  environment: *langfuse-env
+  networks: [core-net, obs-net]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging: *logging
 
 services:
   # ---------------------------------------------------------------- CP1 · core
@@ -153,6 +198,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
       PIPELINE_S3_SECRET: ${PIPELINE_S3_SECRET:?run make init}
+      LANGFUSE_S3_SECRET: ${LANGFUSE_S3_SECRET:?run make init}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -169,6 +215,15 @@ services:
           *) mc admin policy attach local lake-rw --user pipeline >/dev/null ;;
         esac
         echo "minio-init: user pipeline -> policy lake-rw"
+        # user riêng cho Langfuse (CP6): chỉ bucket langfuse
+        printf '%s' '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::langfuse","arn:aws:s3:::langfuse/*"]}]}' > /tmp/langfuse-rw.json
+        mc admin policy create local langfuse-rw /tmp/langfuse-rw.json >/dev/null
+        mc admin user add local langfuse "$$LANGFUSE_S3_SECRET" >/dev/null
+        case "$$(mc admin user info local langfuse)" in
+          *langfuse-rw*) ;;
+          *) mc admin policy attach local langfuse-rw --user langfuse >/dev/null ;;
+        esac
+        echo "minio-init: user langfuse -> policy langfuse-rw"
         mc ls local
     networks: [core-net]
     mem_limit: 128m
@@ -244,6 +299,11 @@ services:
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?run make init}
       LITELLM_TELEMETRY: "False"
       LITELLM_LOG: "INFO"
+      # CP6: callback Langfuse (gửi bất đồng bộ; Langfuse tắt thì request LLM vẫn chạy)
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_OTEL_HOST: http://langfuse-web:3000
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     ports:
@@ -555,10 +615,155 @@ services:
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:?run make init}
       RESEARCH_AGENT_URL: http://research-agent:8000/
       A2A_TOKEN: ${A2A_TOKEN:?run make init}
+      # CP6: trace Langfuse tùy chọn (thiếu key hoặc Langfuse không chạy thì tắt trace, agent vẫn chạy)
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_HOST: http://langfuse-web:3000
     ports:
       - "127.0.0.1:28101:8000"
     networks: [core-net, agents-net, obs-net, sandbox-net]
     mem_limit: 512m
     memswap_limit: 512m
 
-  # obs:    prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker
+  # ---------------------------------------------------------------- CP6 · quan sát (profile obs)
+  # Không service nào của core/data/agents phụ thuộc obs: tắt profile obs thì hệ vẫn chạy (docs/CP6-DESIGN.md I1).
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [obs]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
+              "--storage.tsdb.retention.time=2d", "--storage.tsdb.retention.size=1GB"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prom-data:/prometheus
+    ports:
+      - "127.0.0.1:28106:9090"
+    networks: [obs-net]
+    mem_limit: 512m
+    memswap_limit: 512m
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: [obs]
+    depends_on:
+      prometheus: { condition: service_healthy }
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make init}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"      # không tải plugin từ Internet lúc khởi động
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/day28-overview.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:28105:3000"
+    networks: [obs-net]
+    mem_limit: 384m
+    memswap_limit: 384m
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  clickhouse:                # kho trace của Langfuse; không publish cổng
+    image: clickhouse/clickhouse-server:25.8.33.6-alpine
+    profiles: [obs]
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run make init}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ./clickhouse/users-low-memory.xml:/etc/clickhouse-server/users.d/low-memory.xml:ro
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    networks: [obs-net]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+    logging: *logging
+
+  redis:                     # hàng đợi Langfuse; có mật khẩu, không publish cổng, noeviction theo yêu cầu Langfuse
+    image: redis:7.2.11-alpine
+    profiles: [obs]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run make init}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 128mb --maxmemory-policy noeviction --save '' --appendonly no"]
+    networks: [obs-net]
+    mem_limit: 192m
+    memswap_limit: 192m
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  langfuse-worker:
+    <<: *langfuse
+    image: langfuse/langfuse-worker:3.227.1
+    mem_limit: 1g
+    memswap_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3030/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  langfuse-web:              # UI + API công khai (28109); headless init tạo org/project/key/user lúc khởi động
+    <<: *langfuse
+    image: langfuse/langfuse:3.227.1
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_URL: http://localhost:28109
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?run make init}
+      AUTH_DISABLE_SIGNUP: "true"
+      LANGFUSE_INIT_ORG_ID: vin-day28
+      LANGFUSE_INIT_ORG_NAME: vin-day28
+      LANGFUSE_INIT_PROJECT_ID: day28
+      LANGFUSE_INIT_PROJECT_NAME: day28-assistant
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?run make init}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?run make init}
+      LANGFUSE_INIT_USER_EMAIL: admin@vin-day28.local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:?run make init}
+    ports:
+      - "127.0.0.1:28109:3000"
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/public/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 90s     # migration Postgres + ClickHouse lần đầu

@@ -60,6 +60,7 @@ def run_step(step: str, req: StepRequest):
     try:
         result = fn(req.airflow_run_id)
         metrics.STEPS.labels(step=step, outcome="ok").inc()
+        metrics.STEP_LAST_SUCCESS.labels(step=step).set_to_current_time()
         return {"step": step, **result}
     except cdc.ContractViolation as e:                       # 422: Airflow fail KHÔNG retry, Gold không công bố
         metrics.STEPS.labels(step=step, outcome="failed").inc()

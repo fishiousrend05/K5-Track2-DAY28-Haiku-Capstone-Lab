@@ -20,7 +20,7 @@ from prometheus_client import Counter
 from .. import mcpclient
 from ..common.roles import allowed
 from ..common.settings import env
-from . import vnnum
+from . import tracing, vnnum
 
 log = logging.getLogger("day28.agent.tools")
 
@@ -58,6 +58,7 @@ def _gw_headers(jwt: str) -> dict[str, str]:
     h = {"x-litellm-api-key": f"Bearer {env('LITELLM_KEY')}"}
     for alias in set(ALIAS.values()):
         h[f"x-mcp-{alias}-authorization"] = f"Bearer {jwt}"
+    h.update(tracing.propagation_headers())    # span MCP phía gateway nằm chung trace agent-chat (CP6)
     return h
 
 

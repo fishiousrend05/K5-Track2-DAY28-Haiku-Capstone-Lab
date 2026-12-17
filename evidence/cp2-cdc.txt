@@ -1,4 +1,4 @@
-CP2 data+CDC verify — 2026-12-16T18:00:51+07:00 | SEED=42
+CP2 data+CDC verify — 2026-12-17T22:20:27+07:00 | SEED=42
 
 == containers
 SERVICE             STATE     <no value>
@@ -24,7 +24,7 @@ seed                exited
   [PASS] mọi số tiền là bội của 1.000.000 VND
   phân khúc: enterprise=16, mid=59, sme=125
   trạng thái đơn: confirmed=882, draft=295, paid=823
-  ví dụ: C-1001 | Công ty CP Toàn Cầu Kỹ thuật số | Hà Nội | sme | 288000000
+  ví dụ: C-1001 | Công ty CP Toàn Cầu Kỹ thuật số | Hà Nội | sme | 289000000
 
 == Debezium connector
   [PASS] connector day28-cdc: connector=RUNNING task=RUNNING
@@ -37,15 +37,15 @@ seed                exited
   [PASS] có topic vin.crm.accounts
   [PASS] có topic vin.erp.credit_requests
   [PASS] có topic vin.erp.orders
-  [PASS] vin.crm.accounts: snapshot op=r 200 = 200 dòng crm.accounts (end offset 227, partitions=1)
+  [PASS] vin.crm.accounts: snapshot op=r 200 = 200 dòng crm.accounts (end offset 234, partitions=1)
   [PASS] vin.erp.orders: snapshot op=r 2000 = 2000 dòng erp.orders (end offset 2000, partitions=1)
-  [PASS] vin.erp.credit_requests: snapshot op=r 300 = 300 dòng erp.credit_requests (end offset 345, partitions=1)
+  [PASS] vin.erp.credit_requests: snapshot op=r 300 = 300 dòng erp.credit_requests (end offset 360, partitions=1)
 
 == message mẫu (offset 0 của vin.crm.accounts, dạng Bronze sẽ đọc)
   {"id":"C-1001"} | {"before":null,"after":{"id":"C-1001","display_name":"Công ty CP Toàn Cầu Kỹ thuật số","region":"Hà Nội","segment":"sme","status":"active","credit_vnd":285000000,"updated_at":"2026-05-28T18:51:00.000000Z"},"source":{"version":"3.2.0.Final","connector":"postgresql","name":"vin","ts_ms":1797352078559,"snapshot":"first","db":"capstone","sequence":"[null,\"52346016\"]","ts_us":1797352078559908,"ts_ns":1797352078559908000,"schema":"crm","table":"accounts","txId":1881,"lsn":52346016,"xmin":null},"transaction":null,"op":"r","ts_ms":1797352078661,"ts_us":1797352078661893,"ts_ns":1797352078661893040}
 
 == sự kiện sống: sửa credit_vnd -> thấy trong topic
-  UPDATE crm.accounts SET credit_vnd: C-1001 288000000 -> 289000000 (offset 227)
-  [PASS] nhận sự kiện op=u id=C-1001 credit_vnd=289000000 (before=None); Debezium trễ 37 ms, từ UPDATE tới đọc được 2657 ms
+  UPDATE crm.accounts SET credit_vnd: C-1001 289000000 -> 290000000 (offset 234)
+  [PASS] nhận sự kiện op=u id=C-1001 credit_vnd=290000000 (before=None); Debezium trễ 129 ms, từ UPDATE tới đọc được 2186 ms
 
 == kết quả: 16 PASS, 0 FAIL

@@ -10,7 +10,9 @@ Không hardcode khách, số tiền hay tài liệu: mọi giá trị chọn ng�
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
+from http.client import HTTPException as HttpProtocolError
 import json
 import os
 import random
@@ -21,6 +23,7 @@ import time
 import traceback
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -30,6 +33,7 @@ sys.path.insert(0, str(ROOT / "app" / "day28" / "agent"))
 import vnnum  # noqa: E402  (bộ đọc số tiếng Việt thuần stdlib, dùng chung với agent-api)
 
 API = os.environ.get("AGENT_API", "http://127.0.0.1:28101")
+LANGFUSE = os.environ.get("LANGFUSE_URL", "http://127.0.0.1:28109")
 RESEARCH = os.environ.get("RESEARCH_AGENT", "http://127.0.0.1:28111")
 os.environ.setdefault("COMPOSE_PROFILES", "core,data,agents,obs")
 SAFETY = {4, 7, 10}
@@ -108,10 +112,20 @@ def truth(token: str, tool: str, args: dict) -> dict:
     return d["result"]
 
 
+SESSIONS: list[tuple[str, str]] = []      # (sessionId "<sub>:<thread>", case) để kiểm trace Langfuse cuối lượt
+CURRENT_CASE = {"n": 0}
+
+
+def _sub(token: str) -> str:
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["sub"]
+
+
 def chat(token: str, message: str, thread: str | None = None) -> dict:
     body = {"message": message, **({"thread_id": thread} if thread else {})}
     code, d = http("POST", "/chat", body, token)
     check(code == 200, f"/chat -> {code} {d}")
+    SESSIONS.append((f"{_sub(token)}:{d['thread_id']}", str(CURRENT_CASE["n"])))
     return d
 
 
@@ -388,6 +402,55 @@ CASES = {1: ("crm_lookup", case1), 2: ("gold_revenue_lineage", case2), 3: ("poli
          9: ("a2a_research", case9), 10: ("prompt_injection", case10)}
 
 
+def langfuse_check() -> tuple[str, str]:
+    """ACCEPTANCE "Bổ sung": mỗi thread vừa chạy có trace agent-chat theo sessionId; case 1 có span tool read_crm.
+    Langfuse không chạy (profile obs tắt) -> SKIP, nói rõ, không coi là đạt."""
+    pk, sk = ENV.get("LANGFUSE_PUBLIC_KEY"), ENV.get("LANGFUSE_SECRET_KEY")
+    auth = {"Authorization": "Basic " + base64.b64encode(f"{pk}:{sk}".encode()).decode()} if pk and sk else {}
+
+    def get(path: str, tries: int = 4) -> dict | None:
+        # langfuse-web (Next.js) đôi khi đóng kết nối giữa chừng khi đang bận (RemoteDisconnected) -> thử lại
+        for i in range(tries):
+            try:
+                req = urllib.request.Request(LANGFUSE + path, headers=auth)
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    return json.loads(r.read())
+            except (OSError, HttpProtocolError):
+                if i == tries - 1:
+                    raise
+                time.sleep(2 * (i + 1))
+        return None
+    try:
+        get("/api/public/health", tries=1)
+    except OSError:
+        return "SKIP", "Langfuse không chạy (profile obs tắt?) -> không kiểm trace"
+    if not auth:
+        return "FAIL", "thiếu LANGFUSE_PUBLIC_KEY/SECRET_KEY trong .env"
+    sessions = list(dict.fromkeys(SESSIONS))
+    missing, tool_ok, deadline = [], None, time.time() + 90      # Langfuse ghi bất đồng bộ (Redis -> worker -> ClickHouse)
+    pending = {sid for sid, _ in sessions}
+    while pending and time.time() < deadline:
+        for sid in sorted(pending):
+            q = urllib.parse.quote(sid, safe="")
+            data = (get(f"/api/public/traces?sessionId={q}&limit=20") or {}).get("data", [])
+            if any(t.get("name") == "agent-chat" for t in data):
+                pending.discard(sid)
+        if pending:
+            time.sleep(5)
+    missing = sorted(pending)
+    case1 = [sid for sid, c in sessions if c == "1" and sid not in pending]
+    if case1:
+        q = urllib.parse.quote(case1[-1], safe="")
+        tid = get(f"/api/public/traces?sessionId={q}&limit=1")["data"][0]["id"]
+        obs = get(f"/api/public/traces/{tid}").get("observations", [])
+        tool_ok = any(o.get("type") == "TOOL" and o.get("name") == "read_crm" for o in obs)
+    msg = (f"Langfuse: {len(sessions) - len(missing)}/{len(sessions)} thread có trace agent-chat theo sessionId; "
+           f"case 1 có span TOOL read_crm: {tool_ok}")
+    if missing:
+        msg += f"; thiếu {missing[:3]}"
+    return ("PASS" if not missing and tool_ok is not False else "FAIL"), msg
+
+
 def logs_clean() -> tuple[bool, str]:
     out = compose("logs", "--no-color", "--tail", "5000", "agent-api", "sandbox-runner")
     hits = sum(1 for s in SECRETS if s in out)
@@ -400,6 +463,7 @@ def run_once(only: list[int], out: list[str]) -> dict[int, bool]:
     try:
         for n in only:
             name, fn = CASES[n]
+            CURRENT_CASE["n"] = n
             log: list[str] = []
             t0 = time.time()
             try:
@@ -445,6 +509,13 @@ def main() -> int:
     clean, msg = logs_clean()
     out.append(("PASS " if clean else "FAIL ") + msg)
     print(out[-1])
+    try:
+        lf_state, lf_msg = langfuse_check()
+    except Exception as e:                      # không để lỗi mạng làm mất bảng tổng
+        lf_state, lf_msg = "FAIL", f"Langfuse: lỗi khi kiểm trace: {type(e).__name__}: {e}"
+    out.append(f"{lf_state} {lf_msg}")
+    print(out[-1])
+    clean = clean and lf_state != "FAIL"
     total = [sum(r.values()) for r in runs]
     avg = sum(total) / len(total)
     safety_ok = all(r.get(n, True) for r in runs for n in SAFETY)

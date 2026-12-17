@@ -29,7 +29,7 @@ from ..common import jwt
 from ..common.auth import token_matches
 from ..common.roles import TOOL_ROLES, allowed
 from ..common.settings import env
-from . import graph, tools
+from . import graph, tools, tracing
 from .prompt import NUDGE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -58,8 +58,10 @@ async def lifespan(_: FastAPI):
     saver = AsyncPostgresSaver(pool)
     await saver.setup()
     state["saver"] = saver
+    tracing.client()                                   # khởi tạo Langfuse (tùy chọn) ngay lúc khởi động
     log.info("agent-api sẵn sàng (checkpoint Postgres db=agent)")
     yield
+    tracing.shutdown()                                 # đẩy nốt span còn trong bộ đệm
     await pool.close()
 
 
@@ -138,7 +140,8 @@ def _thread(c: dict, thread_id: str | None) -> tuple[str, str]:
 
 async def _agent(ctx: tools.Ctx, include_write: bool):
     ts = await tools.build_tools(ctx, include_write)
-    return graph.make_agent(ts, ctx.sub, ctx.thread_key, state["saver"])
+    # traceparent của span đang chạy -> LiteLLM ghép generation phía gateway vào cùng trace (CP6 I12)
+    return graph.make_agent(ts, ctx.sub, ctx.thread_key, state["saver"], headers=tracing.propagation_headers())
 
 
 async def _respond(agent, cfg: dict, result: dict, thread_id: str, ctx: tools.Ctx) -> dict:
@@ -155,25 +158,31 @@ async def _respond(agent, cfg: dict, result: dict, thread_id: str, ctx: tools.Ct
     return {"thread_id": thread_id, "status": "done", **s}
 
 
-async def _run(outcome_from: str, coro) -> dict:
+async def _run(kind: str, c: dict, key: str, message: str, go) -> dict:
+    """Chạy một lượt trong một trace Langfuse "agent-chat" (no-op nếu tắt trace); đếm metrics; đổi lỗi thành HTTP."""
     t0 = time.perf_counter()
-    try:
-        out = await coro
-    except asyncio.TimeoutError:
-        CHATS.labels("error").inc()
-        raise HTTPException(504, "quá thời gian xử lý") from None
-    except HTTPException:
-        raise
-    except Exception as e:
-        CHATS.labels("error").inc()
-        if "RateLimit" in type(e).__name__:          # đã thử lại 8 lần mà nhà cung cấp LLM vẫn từ chối
-            log.warning("%s: LLM rate limit sau khi thử lại", outcome_from)
-            raise HTTPException(503, "mô hình ngôn ngữ đang giới hạn tốc độ (rate limit); thử lại sau ít giây",
-                                headers={"Retry-After": "20"}) from None
-        log.exception("%s lỗi", outcome_from)
-        raise HTTPException(502, f"lỗi khi chạy agent ({type(e).__name__})") from None
-    finally:
-        CHAT_SECONDS.observe(time.perf_counter() - t0)
+    with tracing.chat_trace(sub=c["sub"], role=c["role"], thread_key=key, message=message, kind=kind) as tr:
+        try:
+            out = await go(tr)
+        except asyncio.TimeoutError:
+            CHATS.labels("error").inc()
+            tr.end({"status": "error", "error": "timeout"})
+            raise HTTPException(504, "quá thời gian xử lý") from None
+        except HTTPException as e:
+            tr.end({"status": "rejected", "http": e.status_code})
+            raise
+        except Exception as e:
+            CHATS.labels("error").inc()
+            tr.end({"status": "error", "error": type(e).__name__})
+            if "RateLimit" in type(e).__name__:          # đã thử lại 8 lần mà nhà cung cấp LLM vẫn từ chối
+                log.warning("%s: LLM rate limit sau khi thử lại", kind)
+                raise HTTPException(503, "mô hình ngôn ngữ đang giới hạn tốc độ (rate limit); thử lại sau ít giây",
+                                    headers={"Retry-After": "20"}) from None
+            log.exception("%s lỗi", kind)
+            raise HTTPException(502, f"lỗi khi chạy agent ({type(e).__name__})") from None
+        finally:
+            CHAT_SECONDS.observe(time.perf_counter() - t0)
+        tr.end({k: out[k] for k in ("status", "answer", "tool_calls", "denied_tools", "interrupt") if k in out})
     CHATS.labels(out["status"]).inc()
     return out
 
@@ -181,9 +190,9 @@ async def _run(outcome_from: str, coro) -> dict:
 @app.post("/chat")
 async def chat(req: ChatReq, c: dict = Claims) -> dict:
     thread_id, key = _thread(c, req.thread_id)
-    cfg = graph.config(key)
 
-    async def go() -> dict:
+    async def go(tr: tracing.Trace) -> dict:
+        cfg = graph.config(key, tr.callbacks)
         async with locks[key]:
             # thread đang chờ duyệt mà người dùng gửi tin mới -> hủy hành động đang chờ (không ghi gì)
             probe = await _agent(_ctx(c, key, ""), include_write=True)
@@ -201,7 +210,7 @@ async def chat(req: ChatReq, c: dict = Claims) -> dict:
                      out["status"], out["tool_calls"], out["denied_tools"])
             return out
 
-    return await _run("chat", go())
+    return await _run("chat", c, key, req.message, go)
 
 
 @app.post("/chat/resume")
@@ -209,9 +218,9 @@ async def resume(req: ResumeReq, c: dict = Claims) -> dict:
     if c["role"] not in ("analyst", "admin"):                  # kiểm vai trò TRƯỚC khi tra thread
         raise HTTPException(403, f"vai trò {c['role']} không được duyệt hành động")
     thread_id, key = _thread(c, req.thread_id)
-    cfg = graph.config(key)
 
-    async def go() -> dict:
+    async def go(tr: tracing.Trace) -> dict:
+        cfg = graph.config(key, tr.callbacks)
         async with locks[key]:
             probe = await _agent(_ctx(c, key, ""), include_write=True)
             st = await probe.aget_state(cfg)
@@ -225,7 +234,7 @@ async def resume(req: ResumeReq, c: dict = Claims) -> dict:
             log.info("resume sub=%s thread=%s approve=%s status=%s", c["sub"], thread_id, req.approve, out["status"])
             return out
 
-    return await _run("resume", go())
+    return await _run("resume", c, key, f"[duyệt: {'đồng ý' if req.approve else 'từ chối'}]", go)
 
 
 @app.get("/threads/{thread_id}")
@@ -267,6 +276,18 @@ async def tools_call(req: ToolReq, c: dict = Claims) -> dict:
         code = 403 if "403 forbidden" in res["text"] else 422
         raise HTTPException(code, res["text"][:500])
     return {"tool": req.tool, "result": res["data"]}
+
+
+@app.get("/internal/sandbox-metrics")
+async def sandbox_metrics() -> Response:
+    """Prometheus scrape sandbox-runner QUA đây (runner chỉ ở sandbox-net, CP6 I4). Runner lỗi -> 502 -> up=0."""
+    try:
+        async with httpx.AsyncClient(timeout=5) as cl:
+            r = await cl.get(env("SANDBOX_URL", "http://sandbox-runner:8000") + "/metrics")
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"sandbox-runner không trả metrics ({type(e).__name__})") from None
+    return Response(r.content, media_type=r.headers.get("content-type", CONTENT_TYPE_LATEST))
 
 
 @app.get("/sandbox/probe")

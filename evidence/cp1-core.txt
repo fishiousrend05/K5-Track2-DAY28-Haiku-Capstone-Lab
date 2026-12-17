@@ -1,4 +1,4 @@
-CP1 core verify — 2026-12-16T18:00:44+07:00
+CP1 core verify — 2026-12-17T22:20:17+07:00
 host: Linux 6.18.54.1-microsoft-standard-WSL2 x86_64 | docker: 29.9.2
 
 == containers
@@ -6,9 +6,13 @@ SERVICE             IMAGE                                                       
 agent-api           vin-day28/app:dev                                                                                  running   healthy      127.0.0.1:28101->8000/tcp
 airflow             apache/airflow:2.11.1-python3.11                                                                   running   healthy      127.0.0.1:28102->8080/tcp
 airflow-scheduler   apache/airflow:2.11.1-python3.11                                                                   running   healthy      8080/tcp
+clickhouse          clickhouse/clickhouse-server:25.8.33.6-alpine                                                      running   healthy      8123/tcp, 9000/tcp, 9009/tcp
 connect             quay.io/debezium/connect:3.2.0.Final                                                               running   healthy      127.0.0.1:28115->8083/tcp
 embedding           ghcr.io/huggingface/text-embeddings-inference:cpu-1.8                                              running   healthy      
+grafana             grafana/grafana:12.1.1                                                                             running   healthy      127.0.0.1:28105->3000/tcp
 kafka               apache/kafka:3.9.1                                                                                 running   healthy      9092/tcp
+langfuse-web        langfuse/langfuse:3.227.1                                                                          running   healthy      127.0.0.1:28109->3000/tcp
+langfuse-worker     langfuse/langfuse-worker:3.227.1                                                                   running   healthy      3030/tcp
 litellm             ghcr.io/berriai/litellm:v1.111.0                                                                   running   healthy      127.0.0.1:28108->4000/tcp
 mcp-actions         vin-day28/app:dev                                                                                  running   healthy      127.0.0.1:28114->8000/tcp
 mcp-data            vin-day28/app:dev                                                                                  running   healthy      127.0.0.1:28112->8000/tcp
@@ -16,7 +20,9 @@ mcp-knowledge       vin-day28/app:dev                                           
 minio               cgr.dev/chainguard/minio@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990   running   healthy      127.0.0.1:28103->9000/tcp, 127.0.0.1:28104->9001/tcp
 pipeline            vin-day28/app:dev                                                                                  running   healthy      127.0.0.1:28116->8000/tcp
 postgres            pgvector/pgvector:0.8.7-pg16                                                                       running   healthy      5432/tcp
+prometheus          prom/prometheus:v3.5.0                                                                             running   healthy      127.0.0.1:28106->9090/tcp
 qdrant              qdrant/qdrant:v1.20.3                                                                              running   healthy      127.0.0.1:28107->6333/tcp
+redis               redis:7.2.11-alpine                                                                                running   healthy      6379/tcp
 research-agent      vin-day28/app:dev                                                                                  running   healthy      127.0.0.1:28111->8000/tcp
 sandbox-runner      vin-day28/app:dev                                                                                  running   healthy      
 
@@ -45,9 +51,9 @@ sandbox-runner      vin-day28/app:dev                                           
   models (key agent-api): embed,llm
   [PASS] chat qua alias llm (upstream=llm): Thủ đô của Việt Nam là Hà Nội.
   [PASS] embed qua alias embed -> 384 chiều
-  [PASS] spend log có 5 bản ghi embed cho key agent-api
-  [PASS] virtual key: alias=agent-api spend=0.3373022099999999 max_budget=1.0
-  [PASS] /metrics/ có 1124 dòng litellm_*
+  [PASS] spend log có 6 bản ghi embed cho key agent-api
+  [PASS] virtual key: alias=agent-api spend=0.4460465399999999 max_budget=1.0
+  [PASS] /metrics/ có 900 dòng litellm_*
 
 == secrets
   [PASS] log container không chứa LLM_API_KEY

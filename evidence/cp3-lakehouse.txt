@@ -1,4 +1,4 @@
-CP3 lakehouse verify — 2026-12-16T18:01:23+07:00
+CP3 lakehouse verify — 2026-12-17T22:20:56+07:00
 
 == containers
 SERVICE             STATE     <no value>
@@ -12,55 +12,55 @@ qdrant              running   healthy
 
 == 0. trạng thái ban đầu
   [PASS] /publication không token -> 401
-  [PASS] Gold đã công bố: gold_version=36
+  [PASS] Gold đã công bố: gold_version=47
   [PASS] DAG day28_cdc_pipeline đang bật
-  [PASS] DAG day28_cdc_pipeline: lần chạy xong gần nhất scheduled__2026-12-16T11:00:00+00:00 success
+  [PASS] DAG day28_cdc_pipeline: lần chạy xong gần nhất scheduled__2026-12-17T15:19:00+00:00 success
   [PASS] DAG day28_docs_pipeline đang bật
-  [PASS] DAG day28_docs_pipeline: lần chạy xong gần nhất scheduled__2026-12-16T10:50:00+00:00 success
-  bronze/cdc               v40   2553 dòng
-  silver/accounts          v45   200 dòng
-  silver/orders            v40   2000 dòng
-  silver/credit_requests   v40   300 dòng
-  gold/account_facts       v36   200 dòng
-  gold/region_summary      v36   8 dòng
+  [PASS] DAG day28_docs_pipeline: lần chạy xong gần nhất scheduled__2026-12-17T15:10:00+00:00 success
+  bronze/cdc               v52   2569 dòng
+  silver/accounts          v57   200 dòng
+  silver/orders            v52   2000 dòng
+  silver/credit_requests   v52   300 dòng
+  gold/account_facts       v47   200 dòng
+  gold/region_summary      v47   8 dòng
   bronze/documents         v0    43 dòng
   silver/documents         v3    43 dòng
   [PASS] đủ 8 bảng Delta (bronze/silver/gold + documents)
 
 == 1. độ tươi: sửa nguồn -> Gold -> serving
-  UPDATE C-1003 credit_vnd 1208000000 -> 1209000000 (gold_version trước: 36)
-  [PASS] /facts/C-1003 có credit_vnd=1209000000 ở gold_version=37 sau 39.8s (từ UPDATE tới đọc được qua API)
-  [PASS] serving.account_features khớp: 1209000000 v37
-  [PASS] manifest ghi cdc_delay_seconds=44.695 (sự kiện cũ nhất chưa công bố -> công bố)
+  UPDATE C-1003 credit_vnd 1209000000 -> 1210000000 (gold_version trước: 47)
+  [PASS] /facts/C-1003 có credit_vnd=1210000000 ở gold_version=48 sau 6.4s (từ UPDATE tới đọc được qua API)
+  [PASS] serving.account_features khớp: 1210000000 v48
+  [PASS] manifest ghi cdc_delay_seconds=11.604 (sự kiện cũ nhất chưa công bố -> công bố)
 
 == 2. contract chặn dữ liệu vượt trần
-  UPDATE C-1001 (sme, trần 400 triệu) credit_vnd 289000000 -> 401000000; bản công bố trước: 37|2026-12-16 11:02:05.318285+00:00
-  DAG run scheduled__2026-12-16T11:02:00+00:00 (sau 60.4s): bronze_to_silver=success cdc_to_bronze=success contract_check=failed publish=upstream_failed silver_to_gold=upstream_failed
+  UPDATE C-1001 (sme, trần 400 triệu) credit_vnd 290000000 -> 401000000; bản công bố trước: 48|2026-12-17 15:21:06.170297+00:00
+  DAG run scheduled__2026-12-17T15:21:00+00:00 (sau 60.0s): bronze_to_silver=success cdc_to_bronze=success contract_check=failed publish=upstream_failed silver_to_gold=upstream_failed
   [PASS] contract_check=failed
   [PASS] silver_to_gold=upstream_failed (Gold không chạy)
   [PASS] publish=upstream_failed (không công bố)
   [PASS] contract_check chỉ chạy 1 lần (422 -> AirflowFailException, không retry)
-  [PASS] /publication không đổi: 37|2026-12-16 11:02:05.318285+00:00
-  [PASS] /facts/C-1001 vẫn giá trị đã công bố 289000000
-  [PASS] serving.account_features vẫn 289000000
+  [PASS] /publication không đổi: 48|2026-12-17 15:21:06.170297+00:00
+  [PASS] /facts/C-1001 vẫn giá trị đã công bố 290000000
+  [PASS] serving.account_features vẫn 290000000
   [PASS] /contracts/latest: accounts_credit_within_segment_cap violations=1 sample=[{"id": "C-1001", "segment": "sme", "credit_vnd": 401000000, "cap_vnd": 400000000}]
-  [PASS] quarantine: s3://lake/quarantine/silver/20261216/110303747747-contract.json chứa C-1001
-  HOÀN TÁC C-1001 -> 289000000
-  [PASS] sau hoàn tác: công bố gold_version=38 sau 60.7s, /facts/C-1001=289000000
+  [PASS] quarantine: s3://lake/quarantine/silver/20261217/152203948774-contract.json chứa C-1001
+  HOÀN TÁC C-1001 -> 290000000
+  [PASS] sau hoàn tác: công bố gold_version=49 sau 60.7s, /facts/C-1001=290000000
   [PASS] serving không có khách vượt trần (0 dòng)
 
 == 3. xóa ở nguồn -> biến mất khỏi Gold và serving
   INSERT khách thử C-1201 (Hà Nội, sme, 100 triệu)
-  [PASS] C-1201 có trong Gold v39; serving: 1 dòng
+  [PASS] C-1201 có trong Gold v50; serving: 1 dòng
   DELETE C-1201
-  [PASS] C-1201 biến mất khỏi Gold v40 và serving sau 61.0s (deleted_from_serving=1)
+  [PASS] C-1201 biến mất khỏi Gold v51 và serving sau 61.0s (deleted_from_serving=1)
   [PASS] số khách nguồn = serving = 200
 
 == 4. replay: chạy lại bước bronze không nhân đôi dữ liệu
-  lần 1: {"step":"bronze","changed":false,"rows":0,"quarantined":0,"tombstones":0,"pending_publish":false,"bronze_version":45,"offsets":{"vin.erp.credit_requests":344,"vin.erp.orders":1999,"vin.crm.accounts":2
-  lần 2: {"step":"bronze","changed":false,"rows":0,"quarantined":0,"tombstones":0,"pending_publish":false,"bronze_version":45,"offsets":{"vin.erp.credit_requests":344,"vin.erp.orders":1999,"vin.crm.accounts":2
+  lần 1: {"step":"bronze","changed":false,"rows":0,"quarantined":0,"tombstones":0,"pending_publish":false,"bronze_version":57,"offsets":{"vin.erp.credit_requests":359,"vin.erp.orders":1999,"vin.crm.accounts":2
+  lần 2: {"step":"bronze","changed":false,"rows":0,"quarantined":0,"tombstones":0,"pending_publish":false,"bronze_version":57,"offsets":{"vin.erp.credit_requests":359,"vin.erp.orders":1999,"vin.crm.accounts":2
   [PASS] lần 2: changed=false, rows=0 (đọc từ checkpoint, không đọc lại offset cũ)
-  [PASS] Bronze 2559 -> 2559 dòng (= trước + 0 dòng mới thật), không trùng offset
+  [PASS] Bronze 2575 -> 2575 dòng (= trước + 0 dòng mới thật), không trùng offset
   [PASS] Bronze: 0 cặp (topic, offset) trùng
 
 == 5. tài liệu -> Qdrant: tìm kiếm và lọc theo vai trò
@@ -76,26 +76,26 @@ qdrant              running   healthy
   [PASS] vai trò research chỉ thấy tài liệu viewer
 
 == 6. lineage (OpenLineage RunEvent trên MinIO)
-  [PASS] bronze: START=99 COMPLETE=99
-  [PASS] silver: START=23 COMPLETE=23
-  [PASS] contract: START=23 COMPLETE=22
-  [PASS] gold: START=22 COMPLETE=22
-  [PASS] publish: START=23 COMPLETE=23
-  [PASS] contract có 1 sự kiện FAIL (từ kịch bản 2)
-  [PASS] 290 dataset đầu ra có outputStatistics.rowCount
+  [PASS] bronze: START=104 COMPLETE=104
+  [PASS] silver: START=22 COMPLETE=22
+  [PASS] contract: START=22 COMPLETE=20
+  [PASS] gold: START=21 COMPLETE=21
+  [PASS] publish: START=21 COMPLETE=21
+  [PASS] contract có 2 sự kiện FAIL (từ kịch bản 2)
+  [PASS] 284 dataset đầu ra có outputStatistics.rowCount
   [PASS] chuỗi lineage: kafka://kafka:9092/vin.crm.accounts -> s3://lake/bronze/cdc -> s3://lake/silver/accounts -> s3://lake/gold/account_facts -> postgres://postgres:5432/capstone.serving.account_features
   mẫu (publish COMPLETE gần nhất):
     {
      "eventType": "COMPLETE",
-     "eventTime": "2026-12-16T11:06:05.605860+00:00",
+     "eventTime": "2026-12-17T15:25:07.918982+00:00",
      "producer": "https://github.com/fishiousrend05/K5-Track2-DAY28-Haiku-Capstone-Lab/pipeline",
      "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
      "run": {
-      "runId": "788d98d1-cf4f-5aed-b310-2196dc53dc28",
+      "runId": "a08210ef-d8e6-5086-b2fc-d64edead675b",
       "facets": {
        "airflow": {
         "_producer": "https://github.com/fishiousrend05/K5-Track2-DAY28-Haiku-Capstone-Lab/pipeline",
-        "airflow_run_id": "scheduled__2026-12-16T11:05:00+00:00"
+        "airflow_run_id": "scheduled__2026-12-17T15:24:00+00:00"
        }
       }
      },
@@ -134,8 +134,8 @@ qdrant              running   healthy
   [PASS] day28_pipeline_contract_violations_total
   [PASS] day28_pipeline_quarantined_total
   [PASS] day28_pipeline_docs_indexed
-    day28_pipeline_gold_version 40.0
-    day28_pipeline_cdc_delay_seconds 57.569
+    day28_pipeline_gold_version 51.0
+    day28_pipeline_cdc_delay_seconds 59.291
     day28_pipeline_contract_violations_total{check="accounts_credit_within_segment_cap",dataset="accounts"} 1.0
     day28_pipeline_quarantined_total{stage="silver"} 1.0
 

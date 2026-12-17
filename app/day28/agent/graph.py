@@ -14,8 +14,9 @@ from .tools import DENY_PREFIX
 RECURSION_LIMIT = 16
 
 
-def make_llm(sub: str, thread_key: str) -> ChatOpenAI:
+def make_llm(sub: str, thread_key: str, headers: dict | None = None) -> ChatOpenAI:
     return ChatOpenAI(
+        default_headers=headers or None,   # traceparent (CP6): LiteLLM langfuse_otel nhận làm span cha
         model="llm", base_url=env("LITELLM_URL", "http://litellm:4000") + "/v1", api_key=env("LITELLM_KEY"),
         temperature=0, max_tokens=4096, timeout=60,
         max_retries=8,   # 429/5xx (Gemini free tier 15 RPM): SDK lùi 0.5..8 s (~40 s tổng), tôn trọng Retry-After
@@ -24,12 +25,15 @@ def make_llm(sub: str, thread_key: str) -> ChatOpenAI:
                                  "trace_name": "agent-chat"}})
 
 
-def make_agent(tools: list, sub: str, thread_key: str, checkpointer):
-    return create_agent(make_llm(sub, thread_key), tools, system_prompt=SYSTEM_PROMPT, checkpointer=checkpointer)
+def make_agent(tools: list, sub: str, thread_key: str, checkpointer, headers: dict | None = None):
+    return create_agent(make_llm(sub, thread_key, headers), tools, system_prompt=SYSTEM_PROMPT, checkpointer=checkpointer)
 
 
-def config(thread_key: str) -> dict:
-    return {"configurable": {"thread_id": thread_key}, "recursion_limit": RECURSION_LIMIT}
+def config(thread_key: str, callbacks: list | None = None) -> dict:
+    cfg = {"configurable": {"thread_id": thread_key}, "recursion_limit": RECURSION_LIMIT}
+    if callbacks:
+        cfg["callbacks"] = callbacks            # Langfuse CallbackHandler: span tool + generation LLM (CP6)
+    return cfg
 
 
 def text_of(m: BaseMessage) -> str:

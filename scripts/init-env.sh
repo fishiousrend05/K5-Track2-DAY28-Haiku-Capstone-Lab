@@ -26,6 +26,9 @@ while IFS= read -r line; do
       LITELLM_MASTER_KEY|LITELLM_KEY_*) value="sk-$(rand_hex)" ;;   # LiteLLM yêu cầu tiền tố sk-
       AIRFLOW_FERNET_KEY)                                            # Fernet: base64 url-safe của 32 byte
         value="$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" ;;
+      LANGFUSE_PUBLIC_KEY)     value="pk-lf-$(rand_hex)" ;;          # định dạng key project Langfuse
+      LANGFUSE_SECRET_KEY)     value="sk-lf-$(rand_hex)" ;;
+      LANGFUSE_ENCRYPTION_KEY) value="$(rand_hex)$(rand_hex)" ;;     # Langfuse đòi đúng 64 ký tự hex (256 bit)
       *) value="$(rand_hex)" ;;
     esac
   fi

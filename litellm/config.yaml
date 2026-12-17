@@ -24,7 +24,9 @@ model_list:
       output_cost_per_token: 0
 
 litellm_settings:
-  callbacks: ["prometheus"]               # /metrics/ (có dấu / cuối)
+  # prometheus: /metrics/ (có dấu / cuối). langfuse_otel (CP6): span OTLP sang Langfuse, nhận header traceparent
+  # của agent-api làm span cha -> generation phía gateway nằm chung trace agent-chat (docs/CP6-DESIGN.md I11, I12)
+  callbacks: ["prometheus", "langfuse_otel"]
   # Từ v1.11x /metrics mặc định đòi Bearer key. Prometheus scrape không key (cổng host chỉ bind 127.0.0.1;
   # metrics không chứa khóa, chỉ alias/hash key và spend). Xem docs/CP1-DESIGN.md D13.
   require_auth_for_metrics_endpoint: false

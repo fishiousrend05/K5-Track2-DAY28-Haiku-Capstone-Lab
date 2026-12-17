@@ -1,0 +1,111 @@
+CP6 observability verify — 2026-12-17T22:29:32+07:00 | CHAOS=1
+
+== container profile obs (đủ 22)
+  [PASS] prometheus healthy (healthy)
+  [PASS] grafana healthy (healthy)
+  [PASS] clickhouse healthy (healthy)
+  [PASS] redis healthy (healthy)
+  [PASS] langfuse-web healthy (healthy)
+  [PASS] langfuse-worker healthy (healthy)
+  [PASS] prometheus có mem_limit 512 MiB
+  [PASS] grafana có mem_limit 384 MiB
+  [PASS] clickhouse có mem_limit 1536 MiB
+  [PASS] redis có mem_limit 192 MiB
+  [PASS] langfuse-web có mem_limit 1536 MiB
+  [PASS] langfuse-worker có mem_limit 1024 MiB
+  cổng host của obs: 127.0.0.1:28106 127.0.0.1:28105 127.0.0.1:28109
+  [PASS] cổng obs chỉ bind 127.0.0.1 (28105 grafana, 28106 prometheus, 28109 langfuse)
+  [PASS] clickhouse không publish cổng (none)
+  [PASS] redis không publish cổng (none)
+  [PASS] langfuse-worker không publish cổng (none)
+  [PASS] số container đang chạy của project (22)
+
+== Redis, ClickHouse: có mật khẩu, cấu hình ít RAM
+  [PASS] redis không mật khẩu -> NOAUTH
+  [PASS] redis có mật khẩu -> PONG (PONG)
+  [PASS] redis maxmemory-policy (Langfuse yêu cầu) (noeviction)
+  [PASS] clickhouse sai mật khẩu -> từ chối
+  [PASS] clickhouse không tạo bảng log hệ thống (I8) (0)
+  [PASS] clickhouse có bảng traces của Langfuse (migration chạy) (1)
+
+== Prometheus: cấu hình, 10/10 target, rule, unit test SLO
+  [PASS] promtool check config + rules: 10 rules found,9 rules found
+  [PASS] promtool test rules: nhàn rỗi 1 giờ -> 0 alert; pipeline chết -> ScrapeDown + PipelineStalled; lỗi dồn -> burn rate (SUCCESS)
+  job: agent-api grafana litellm mcp-actions mcp-data mcp-knowledge pipeline prometheus research-agent sandbox-runner
+  [PASS] Prometheus target up (10/10)
+  [PASS] đủ 10 alert + 9 recording rule SLO đã nạp
+  alert lúc này: AgentLatencySLO=pending
+  [PASS] không alert nào firing khi hệ thống bình thường
+  [PASS] nhịp tim bronze tươi (48 s)
+
+== tạo traffic mẫu (2 lời gọi LLM) để panel và trace có dữ liệu
+  [PASS] chat analyst (thread verify-cp6-322044213) (done read_crm)
+  [PASS] viewer read_erp bị từ chối (metric denied) (403)
+  [PASS] sandbox chạy (metric sandbox) (42)
+  [PASS] A2A research-agent (metric a2a) (TASK_STATE_COMPLETED)
+  đợi 2 chu kỳ scrape (35 s)…
+
+== Grafana: provision, quyền, >= 12 panel có dữ liệu
+  [PASS] anonymous bị chặn (401)
+  [PASS] sai mật khẩu admin -> 401 (401)
+  [PASS] datasource Prometheus (uid prom) health (OK)
+    có   2 chuỗi  #1  Target Prometheus up
+    có   1 chuỗi  #2  Alert đang firing
+    có   1 chuỗi  #3  SLO sẵn sàng agent (30 phút)
+    có   1 chuỗi  #4  Phiên bản Gold đã công bố
+    có   1 chuỗi  #5  Tuổi nhịp tim bronze
+    có   1 chuỗi  #6  Độ trễ CDC đầu-cuối
+    có   1 chuỗi  #7  Lượt chat theo kết quả
+    có   2 chuỗi  #8  Độ trễ chat p50 / p95
+    có  12 chuỗi  #9  Công cụ agent (1 giờ) theo tên và kết quả
+    có  10 chuỗi  #10 Bị từ chối theo vai trò (lớp 1 agent-api + lớp 2 MCP)
+    có  11 chuỗi  #11 Độ trễ công cụ MCP p95
+    có   4 chuỗi  #12 Sandbox theo kết quả (ok / error / timeout / oom)
+    có   6 chuỗi  #13 Request LiteLLM theo route và mã HTTP
+    có   4 chuỗi  #14 Token và chi phí LLM theo model
+    có   2 chuỗi  #15 A2A research-agent theo kết quả
+    có   7 chuỗi  #16 Bước pipeline (1 giờ) theo kết quả
+    có   3 chuỗi  #17 Contract vi phạm và quarantine
+  [PASS] dashboard 'Day28 · Tổng quan' có 17 panel
+  [PASS] 17/17 panel có dữ liệu (chạy lại đúng expr của panel)
+
+== Langfuse: trace agent-chat, span tool, nối LiteLLM bằng traceparent
+  [PASS] langfuse-web /api/public/health (OK)
+  [PASS] key sai -> 401 (401)
+  [PASS] public key đúng + secret sai -> 401 (public key một mình không đọc được gì) (401)
+  [PASS] key headless thuộc project day28 (day28)
+  [PASS] có trace agent-chat cho sessionId=analyst:verify-cp6-322044213 (sau ~5 s)
+  trace 0488f0859fee04fb9463e95e791c137a: 15 observation, tags [agent-api,analyst,chat]
+  [PASS] trace userId (analyst)
+  [PASS] trace output.status (done)
+  [PASS] có span TOOL read_crm (True)
+  [PASS] có 2 generation LLM từ agent (LangChain CallbackHandler)
+  [PASS] có 3 span litellm_request từ CHÍNH LiteLLM trong cùng trace (1 là lời gọi MCP qua gateway)
+  [PASS] span LiteLLM là con của agent-chat (nối bằng header traceparent, I12) (True)
+  [PASS] JSON trace (135670 byte) không chứa giá trị nào trong 37 bí mật/JWT (trừ public key, xem trên)
+
+== bền vững: Langfuse chết thì agent vẫn trả lời (I1)
+  [PASS] chat khi langfuse-web đã dừng (200 done)
+  [PASS] langfuse-web chạy lại (healthy)
+
+== chaos: tắt pipeline -> ScrapeDown + PipelineStalled -> bật lại -> hết (PHASES CP6)
+  22:31:15 stop pipeline
+  +112s ScrapeDown{job=pipeline} firing
+  +252s PipelineStalled firing
+  [PASS] ScrapeDown{job=pipeline} firing sau 112s
+  [PASS] PipelineStalled firing sau 252s
+  22:35:27 start pipeline
+  alert sau khi bật lại (+53s): none
+  [PASS] ScrapeDown + PipelineStalled hết sau 53s (Airflow chạy lại bronze)
+
+== bí mật trong log, RAM
+  [PASS] log obs + litellm + agent-api (9466 dòng) không chứa giá trị nào trong 38 bí mật/JWT
+    clickhouse-1 357MiB / 1.5GiB
+    grafana-1 195.4MiB / 384MiB
+    langfuse-web-1 870.1MiB / 1.5GiB
+    langfuse-worker-1 386.2MiB / 1GiB
+    prometheus-1 70.59MiB / 512MiB
+    redis-1 22.1MiB / 192MiB
+  tổng 22 container: 7569 MiB
+
+== kết quả: 56 PASS, 0 FAIL

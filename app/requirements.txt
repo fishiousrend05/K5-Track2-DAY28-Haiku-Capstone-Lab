@@ -21,3 +21,5 @@ langgraph-checkpoint-postgres==3.3.0
 langchain-openai==1.8.10
 psycopg-pool==3.3.4
 docker==7.2.0
+# CP6 trace (ghim đúng bản SDK có sẵn trong image LiteLLM v1.111)
+langfuse==4.15.2

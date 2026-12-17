@@ -9,3 +9,6 @@ CONTRACT_VIOLATIONS = Counter("day28_pipeline_contract_violations_total", "Số 
                               ["dataset", "check"])
 QUARANTINED = Counter("day28_pipeline_quarantined_total", "Số bản ghi đưa vào quarantine", ["stage"])
 DOCS_INDEXED = Gauge("day28_pipeline_docs_indexed", "Số tài liệu đang có trong Qdrant")
+# Nhịp tim (CP6): thời điểm bước chạy ok gần nhất. Bronze chạy mỗi phút kể cả khi không có sự kiện,
+# nên đo độ tươi bằng nhịp tim bronze không báo sai lúc nhàn rỗi (khác với "từ lần publish cuối").
+STEP_LAST_SUCCESS = Gauge("day28_pipeline_step_last_success_seconds", "Thời điểm bước chạy ok gần nhất (unix giây)", ["step"])

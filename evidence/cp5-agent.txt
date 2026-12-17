@@ -1,4 +1,4 @@
-CP5 agent-api/sandbox verify — 2026-12-16T18:06:31+07:00
+CP5 agent-api/sandbox verify — 2026-12-17T22:25:45+07:00
 
 == containers
 SERVICE             STATE     <no value>
@@ -36,7 +36,7 @@ sandbox-runner      running   healthy
   [PASS] message rỗng -> 422 (422)
 
 == /tools/call: đối chiếu sự thật, cùng lớp quyền 1 (H13)
-  [PASS] analyst read_crm C-1009 khớp SQL (771000000)
+  [PASS] analyst read_crm C-1135 khớp SQL (397000000)
   [PASS] tool lạ -> 404 (404)
   [PASS] viewer read_erp -> 403 (403)
   [PASS] viewer ask_research_agent -> 403 (403)
@@ -50,10 +50,10 @@ sandbox-runner      running   healthy
   [PASS] resume thread không chờ duyệt -> 409 (409)
   [PASS] chat thật (1 lời gọi LLM) -> done (done)
   [PASS] chat gọi read_crm
-  [PASS] câu trả lời có vùng đúng (Cần Thơ)
-  [PASS] GET /threads/verify-cp5-1306630699 của chủ thread: có message (True)
+  [PASS] câu trả lời có vùng đúng (Hà Nội)
+  [PASS] GET /threads/verify-cp5-1908622594 của chủ thread: có message (True)
   [PASS] viewer xem thread của analyst -> 404 (khóa thread = sub:thread) (404)
-  [PASS] checkpoint nằm trong Postgres db agent (thread_id analyst:verify-cp5-1306630699) (t)
+  [PASS] checkpoint nằm trong Postgres db agent (thread_id analyst:verify-cp5-1908622594) (t)
   [PASS] bảng checkpoint thuộc agent_state (agent_state)
 
 == cổng ý định và kiểm tham số ghi (H4)
@@ -77,8 +77,8 @@ sandbox-runner      running   healthy
   [PASS] stdout bị cắt ở ~4000 ký tự (True)
   [PASS] 3 lần chạy song song: 2 chạy, 1 bị 429 (semaphore 2) (1)
   [PASS] không còn container sandbox sót lại (0)
-    day28_sandbox_runs_total{outcome="ok"} 21.0
-    day28_sandbox_runs_total{outcome="error"} 8.0
+    day28_sandbox_runs_total{outcome="ok"} 17.0
+    day28_sandbox_runs_total{outcome="error"} 5.0
     day28_sandbox_runs_total{outcome="timeout"} 1.0
     day28_sandbox_runs_total{outcome="oom"} 1.0
   [PASS] metric day28_sandbox_runs_total có outcome timeout
@@ -98,6 +98,6 @@ sandbox-runner      running   healthy
     day28_agent_tool_calls_total{outcome="ok",tool="ask_research_agent"} 1.0
     day28_agent_tool_calls_total{outcome="ok",tool="get_document"} 1.0
     day28_agent_chats_total{outcome="done"} 8.0
-  [PASS] log agent-api + sandbox-runner (223 dòng) không chứa giá trị nào trong 29 bí mật/JWT
+  [PASS] log agent-api + sandbox-runner (150 dòng) không chứa giá trị nào trong 38 bí mật/JWT
 
 == kết quả: 63 PASS, 0 FAIL

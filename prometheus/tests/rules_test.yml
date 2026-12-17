@@ -1,0 +1,117 @@
+# Unit test cho SLO/alert (chạy: promtool test rules /etc/prometheus/tests/rules_test.yml, verify-cp6 tự chạy).
+# Chứng minh tất định "không báo sai khi nhàn rỗi" và "báo đúng khi hỏng", không phụ thuộc trạng thái hệ thống lúc chấm.
+rule_files:
+  - ../rules/slo.yml
+  - ../rules/alerts.yml
+evaluation_interval: 15s
+
+tests:
+  # 1) NHÀN RỖI 1 giờ: không ai chat, không có sự kiện CDC mới. Bộ đếm phẳng (kể cả lỗi cũ), lần công bố cuối
+  #    có độ trễ 400 s nhưng đã cũ, nhịp tim bronze vẫn đều mỗi phút. Không alert nào được kêu.
+  - name: idle-khong-bao-sai
+    interval: 1m
+    input_series:
+      - series: 'up{job="pipeline", instance="pipeline:8000"}'
+        values: '1x70'
+      - series: 'day28_agent_chats_total{outcome="done"}'
+        values: '40x70'
+      - series: 'day28_agent_chats_total{outcome="error"}'
+        values: '3x70'
+      - series: 'day28_agent_chat_seconds_bucket{le="30.0"}'
+        values: '40x70'
+      - series: 'day28_agent_chat_seconds_count'
+        values: '43x70'
+      - series: 'day28_pipeline_step_last_success_seconds{step="bronze"}'
+        values: '0+60x70'                  # giá trị = thời điểm chạy ok = mỗi phút
+      - series: 'day28_pipeline_cdc_delay_seconds'
+        values: '400x70'                   # lần công bố cuối chậm, nhưng là chuyện cũ
+      - series: 'day28_pipeline_published_seconds'
+        values: '0x70'                     # công bố lúc t=0, sau đó không có thay đổi CRM nào
+      - series: 'day28_pipeline_contract_violations_total{dataset="accounts", check="credit_cap"}'
+        values: '2x70'
+      - series: 'day28_mcp_tool_calls_total{server="mcp-data", tool="read_crm", outcome="error"}'
+        values: '1x70'
+      - series: 'day28_mcp_tool_calls_total{server="mcp-data", tool="read_crm", outcome="ok"}'
+        values: '9x70'
+      - series: 'litellm_deployment_failure_responses_total'
+        values: '5x70'
+      - series: 'litellm_deployment_total_requests_total'
+        values: '20x70'
+    alert_rule_test:
+      - { eval_time: 65m, alertname: ScrapeDown, exp_alerts: [] }
+      - { eval_time: 65m, alertname: PipelineStalled, exp_alerts: [] }
+      - { eval_time: 65m, alertname: PipelineNoHeartbeat, exp_alerts: [] }
+      - { eval_time: 65m, alertname: CdcDelayHigh, exp_alerts: [] }
+      - { eval_time: 65m, alertname: ContractViolation, exp_alerts: [] }
+      - { eval_time: 65m, alertname: AgentErrorBudgetBurnFast, exp_alerts: [] }
+      - { eval_time: 65m, alertname: AgentErrorBudgetBurnSlow, exp_alerts: [] }
+      - { eval_time: 65m, alertname: AgentLatencySLO, exp_alerts: [] }
+      - { eval_time: 65m, alertname: McpToolErrors, exp_alerts: [] }
+      - { eval_time: 65m, alertname: LlmUpstreamErrors, exp_alerts: [] }
+    promql_expr_test:
+      - expr: slo:pipeline_bronze_heartbeat_age:seconds
+        eval_time: 65m
+        exp_samples:
+          - labels: 'slo:pipeline_bronze_heartbeat_age:seconds{step="bronze"}'
+            value: 0
+
+  # 2) PIPELINE CHẾT từ phút 10: scrape hỏng, nhịp tim dừng. ScrapeDown sau 1 phút, PipelineStalled khi tuổi > 180 s + 1 phút.
+  - name: pipeline-chet
+    interval: 1m
+    input_series:
+      - series: 'up{job="pipeline", instance="pipeline:8000"}'
+        values: '1x10 0x20'
+      - series: 'day28_pipeline_step_last_success_seconds{step="bronze"}'
+        values: '0+60x10 _x20'             # mất mẫu khi không scrape được
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ScrapeDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ScrapeDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: pipeline, instance: "pipeline:8000" }
+            exp_annotations:
+              summary: "Không scrape được pipeline"
+              description: "Prometheus không lấy được /metrics của pipeline (pipeline:8000) hơn 1 phút."
+      - eval_time: 13m
+        alertname: PipelineStalled
+        exp_alerts: []                     # tuổi mới 180 s: chưa quá ngưỡng
+      - eval_time: 20m
+        alertname: PipelineStalled
+        exp_alerts:
+          - exp_labels: { severity: critical, step: bronze }
+            exp_annotations:
+              summary: "Pipeline CDC ngừng chạy"
+              description: "Bước bronze không chạy thành công 10m 0s (bình thường mỗi phút). Kiểm pipeline và Airflow."
+
+  # 3) AGENT LỖI DỒN DẬP: 1/3 lượt chat lỗi suốt 70 phút -> burn rate nhanh kêu.
+  - name: agent-loi-nhieu
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chats_total{outcome="done"}'
+        values: '0+10x70'
+      - series: 'day28_agent_chats_total{outcome="error"}'
+        values: '0+5x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: AgentErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Agent đốt ngân sách lỗi nhanh (33.33% lượt chat lỗi)"
+
+  # 4) CÓ TRAFFIC, CHƯA LỖI LẦN NÀO: chuỗi outcome="error" không tồn tại -> SLO phải ra 100%, không được rỗng.
+  - name: traffic-khong-loi
+    interval: 1m
+    input_series:
+      - series: 'day28_agent_chats_total{outcome="done"}'
+        values: '0+4x40'
+    promql_expr_test:
+      - expr: slo:agent_availability:ratio_30m
+        eval_time: 35m
+        exp_samples:
+          - labels: 'slo:agent_availability:ratio_30m'
+            value: 1
+    alert_rule_test:
+      - { eval_time: 35m, alertname: AgentErrorBudgetBurnFast, exp_alerts: [] }

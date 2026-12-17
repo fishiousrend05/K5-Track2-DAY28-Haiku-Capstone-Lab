@@ -1,0 +1,41 @@
+# Recording rule SLO (docs/CP6-DESIGN.md mục 5). Grafana và alert dùng chung các chuỗi này.
+# Mọi tỉ lệ là a/b: không có traffic -> mẫu số rỗng -> không có mẫu -> alert không kêu (không báo sai lúc nhàn rỗi, I5).
+# Tử số lỗi có `or vector(0)`: có traffic mà CHƯA lỗi lần nào (chuỗi outcome="error" chưa tồn tại) thì ra 0%, không rỗng.
+groups:
+  - name: day28-slo
+    interval: 30s
+    rules:
+      # --- Agent sẵn sàng: 99% lượt chat không lỗi
+      - record: slo:agent_chat_errors:ratio_rate5m
+        expr: (sum(rate(day28_agent_chats_total{outcome="error"}[5m])) or vector(0)) / sum(rate(day28_agent_chats_total[5m]))
+      - record: slo:agent_chat_errors:ratio_rate30m
+        expr: (sum(rate(day28_agent_chats_total{outcome="error"}[30m])) or vector(0)) / sum(rate(day28_agent_chats_total[30m]))
+      - record: slo:agent_chat_errors:ratio_rate1h
+        expr: (sum(rate(day28_agent_chats_total{outcome="error"}[1h])) or vector(0)) / sum(rate(day28_agent_chats_total[1h]))
+      - record: slo:agent_chat_errors:ratio_rate6h
+        expr: (sum(rate(day28_agent_chats_total{outcome="error"}[6h])) or vector(0)) / sum(rate(day28_agent_chats_total[6h]))
+      - record: slo:agent_availability:ratio_30m
+        expr: 1 - slo:agent_chat_errors:ratio_rate30m
+
+      # --- Agent độ trễ: 95% lượt chat < 30 s
+      - record: slo:agent_chat_latency_good:ratio_15m
+        expr: |
+          sum(rate(day28_agent_chat_seconds_bucket{le="30.0"}[15m]))
+            / sum(rate(day28_agent_chat_seconds_count[15m]))
+
+      # --- Dữ liệu tươi: tuổi nhịp tim bronze (DAG CDC chạy bronze mỗi phút kể cả khi không có sự kiện, I6).
+      # max_over_time giữ giá trị cuối khi pipeline mất scrape -> tuổi tăng dần thay vì biến mất.
+      - record: slo:pipeline_bronze_heartbeat_age:seconds
+        expr: time() - max_over_time(day28_pipeline_step_last_success_seconds{step="bronze"}[15m])
+
+      # --- Công cụ MCP: 99% lời gọi không lỗi máy chủ (denied = từ chối đúng quyền, invalid = tham số sai: không tính)
+      - record: slo:mcp_tool_errors:ratio_rate15m
+        expr: |
+          (sum(rate(day28_mcp_tool_calls_total{outcome="error"}[15m])) or vector(0))
+            / sum(rate(day28_mcp_tool_calls_total{outcome=~"ok|error"}[15m]))
+
+      # --- LLM phía nhà cung cấp (qua LiteLLM): tỉ lệ phản hồi lỗi (429/5xx)
+      - record: slo:llm_upstream_failures:ratio_rate10m
+        expr: |
+          (sum(rate(litellm_deployment_failure_responses_total[10m])) or vector(0))
+            / sum(rate(litellm_deployment_total_requests_total[10m]))

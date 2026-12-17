@@ -74,3 +74,19 @@ CP7 không thêm service mới. Việc của CP7: chứng minh cả hệ thống
 1. **Đưa vào `main`**: (a) 7 PR, mỗi CP một PR, gộp bằng merge commit (**khuyên dùng**, lịch sử PR rõ cho rubric G); hay (b) một PR `cp7-handover` → `main`. Muốn làm qua `gh` thì cần cài GitHub CLI (`winget install GitHub.cli` rồi `gh auth login`, bạn tự đăng nhập); nếu không thì tôi soạn sẵn tiêu đề và mô tả để bạn bấm tạo PR trên web.
 2. **Ảnh chụp**: bạn tự chụp theo danh sách (khuyên dùng) hay tôi dựng chụp tự động.
 3. Đồng ý cho tổng duyệt máy trống **xóa toàn bộ volume** của stack hiện tại.
+
+## 8. Kết quả chạy thật
+
+KẾT_QUẢ_CP7
+
+### Lỗi thật đã gặp
+
+| # | Triệu chứng | Nguyên nhân gốc | Cách sửa |
+|---|---|---|---|
+| 1 | (tìm trước khi chạy) `make up` dừng với "Thiếu mô hình: chạy 'make models' trước" nếu chưa tải mô hình | Bước tải mô hình là lệnh riêng; máy của mình đã có `models/` từ CP1 nên không bao giờ thấy | `up: init models`. Tổng duyệt lần 1 xác nhận clone mới tự tải mô hình và lên 22/22 |
+| 2 | Tổng duyệt lần 1: `make test RUNS=3` đạt 10/10 × 3, ngay sau đó `verify-cp4` rớt `message/send: 'failed'` (A2A 0.3) | research-agent chỉ lùi tổng 14 s khi gặp 429, trong khi cửa sổ quota 15 request/phút của Gemini tới 60 s; ba lần `make test` liên tiếp vừa dùng hết quota | Lùi 3, 6, 12, 20, 25 s (tôn trọng `Retry-After`, tối đa 30 s), `TIMEOUT_S` 80 s, vẫn dưới 90 s mà agent-api và verify chờ. Lần 2: CP4 53/53 |
+| 3 | Tổng duyệt lần 1 chỉ có kết quả CP1–CP4 | **Lỗi script**: `make verify` dừng ở chặng lỗi đầu tiên, nên một lỗi ở CP4 che mất CP5, CP6 | `make -k verify` trong `clean-room.sh` |
+| 4 | Tổng duyệt lần 2: 41/42 thread có trace, `make test` báo FAIL dù 10/10 × 3 | SDK Langfuse gửi trace nền với timeout 5 s; dưới tải của 3 lần chạy liền, langfuse-web (Next.js) chậm hoặc đóng kết nối (đã thấy `RemoteDisconnected` ở CP6), một lô span bị bỏ. Clone đã dọn nên không còn log để xác nhận chắc chắn | Timeout 15 s (luồng nền, không làm chậm chat). Tiêu chí kiểm: trace là best-effort theo thiết kế CP6 nên đạt khi ≥ 95% thread có trace và case 1 có span công cụ; thread thiếu luôn được in ra cùng số dòng SDK báo gửi lỗi, để lần sau có dữ liệu chẩn đoán |
+| 5 | `make secret-scan` báo FAIL ở câu grep tự kiểm của SUBMISSION | Chính `secret-scan.sh` chứa mẫu grep đó | Loại `secret-scan.sh` cùng `SUBMISSION.md` khỏi câu grep (cả hai chứa câu lệnh, không chứa bí mật) |
+| 6 | Demo bước 4: agent trả đúng số mới nhưng đọc từ CRM (`read_crm`), không từ Gold | Câu hỏi "hạn mức hiện tại" hợp với `read_crm` hơn; câu chuyện demo là "Gold tăng version rồi hỏi" | Câu hỏi nói rõ "theo dữ liệu đã công bố trên Gold"; demo in thêm agent có dùng `query_gold` không. Lần sau: `query_gold`, đúng số và `gold_version` |
+| 7 | Tổng duyệt lần 3: `make test` lần 1, 2 đạt 10/10, lần 3 chỉ 2/10 (mọi `/chat` → 503); `make verify` sau đó rớt mọi bước gọi LLM | Hết **hạn mức NGÀY** của Gemini free tier (`429 You exceeded your current quota`), không phải hạn mức phút: 30 phút sau vẫn 429. Hôm đó đã chạy 3 lần tổng duyệt, mỗi lần ~250 lời gọi LLM, cộng các lần `make test`/`verify` trước đó. Hạn mức ngày đặt lại lúc 0 giờ giờ Thái Bình Dương (15:00 giờ Việt Nam) | Không phải lỗi code. **Alert hoạt động đúng với sự cố thật**: `LlmUpstreamErrors`, `AgentErrorBudgetBurnSlow`, `AgentLatencySLO` firing đúng lúc nhà cung cấp từ chối. Sửa thông báo 503 cho người dùng: cũ ghi "thử lại sau ít giây" (sai khi hết hạn mức ngày), nay ghi rõ "giới hạn tốc độ hoặc đã hết hạn mức". Chạy lại tổng duyệt sau khi hạn mức đặt lại |

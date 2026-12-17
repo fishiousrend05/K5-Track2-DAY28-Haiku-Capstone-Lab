@@ -1,0 +1,120 @@
+CP4 gateway/MCP/A2A verify — 2026-12-16T16:28:18+07:00
+
+== containers
+SERVICE             STATE     <no value>
+litellm             running   healthy
+mcp-actions         running   healthy
+mcp-data            running   healthy
+mcp-knowledge       running   healthy
+research-agent      running   healthy
+  [PASS] ký JWT cho 4 vai trò trong container (bí mật không ra host)
+
+== 1. JWT: mỗi MCP server tự verify (HS256, iss, exp/sub/role)
+  [PASS] mcp-data: khong_token=401 sai_chu_ky=401 alg_none=401 het_han=401 thieu_role=401 thieu_exp=401 sai_iss=401 role_root=403 hop_le=200
+  [PASS] mcp-knowledge: khong_token=401 sai_chu_ky=401 alg_none=401 het_han=401 thieu_role=401 thieu_exp=401 sai_iss=401 role_root=403 hop_le=200
+  [PASS] mcp-actions: khong_token=401 sai_chu_ky=401 alg_none=401 het_han=401 thieu_role=401 thieu_exp=401 sai_iss=401 role_root=403 hop_le=200
+
+== 2. tools/list
+  mcp-data: describe_dataset read_crm read_erp query_gold get_lineage
+  mcp-knowledge: search_documents get_document
+  mcp-actions: create_credit_request
+  [PASS] trực tiếp: đủ 8 công cụ, viewer cũng thấy đủ (chặn ở lúc gọi)
+  [PASS] docstring mỗi công cụ ghi rõ vai trò được phép
+  gateway: mcp_actions-create_credit_request mcp_data-describe_dataset mcp_data-get_lineage mcp_data-query_gold mcp_data-read_crm mcp_data-read_erp mcp_knowledge-get_document mcp_knowledge-search_documents
+  [PASS] qua LiteLLM /mcp (key agent-api + JWT): đủ 8 công cụ, tên dạng <alias>-<tool>
+  [PASS] key pipeline (object_permission no-mcp-servers): 0 công cụ
+  [PASS] key agent-api nhưng KHÔNG chuyển tiếp JWT: 0 công cụ (server tự chặn 401)
+  [PASS] gateway không có virtual key -> 401
+
+== 3. ma trận quyền: gọi trực tiếp đủ 8 công cụ x 4 vai trò
+  công cụ             viewer   analyst  admin    research
+  describe_dataset       ✓      ✓      ✓      ✓     
+  read_crm               ✓      ✓      ✓      403     
+  read_erp               403      ✓      ✓      403     
+  query_gold             ✓      ✓      ✓      403     
+  get_lineage            ✓      ✓      ✓      403     
+  search_documents       ✓      ✓      ✓      ✓     
+  get_document           ✓      ✓      ✓      ✓     
+  create_credit_request  403      ✓      ✓      403     
+  [PASS] 32/32 ô đúng ma trận API-SPEC (7 ô bị từ chối, 25 ô được phép)
+  [PASS] day28_mcp_tool_denied_total tăng đúng 7
+  [PASS] ô được phép của create_credit_request dùng tham số sai -> 0 dòng ghi
+
+== 4. qua LiteLLM /mcp: JWT người dùng được chuyển tiếp, server tự kiểm
+  [PASS] analyst read_erp qua gateway: isError=False, total_matched=10
+  [PASS] viewer read_erp qua gateway -> Error executing tool read_erp: 403 forbidden: vai trò viewer không được dùng read_erp
+  [PASS] viewer create_credit_request qua gateway -> 403
+  [PASS] log mcp-data ghi lần từ chối của chính sub=verify-viewer (chứng minh JWT đến được server)
+
+== 5. dữ liệu trả về khớp nguồn
+  [PASS] read_crm C-1034 khớp SQL: Công ty TNHH Hà Thành Giải pháp In ấn|58000000|Hải Phòng
+  [PASS] read_erp limit=1 vẫn trả total_matched=10, sum_vnd=389000000 đúng toàn bộ
+  [PASS] query_gold C-1034: gold_version=17 (= /publication), confirmed_total_vnd=251000000 (= /facts), có published_at
+  [PASS] get_lineage: 5 sự kiện + bản công bố gold_version=17
+  [PASS] phiên Postgres của mcp-data chỉ đọc: INSERT -> ReadOnlySqlTransaction
+  [PASS] PIPELINE_READ_TOKEN (của mcp-data) không chạy được POST /steps -> 401
+
+== 6. create_credit_request idempotent
+  lần 1: R-4242299437 True False submitted
+  lần 2: R-4242299437 False True submitted
+  [PASS] lần 1: tạo R-4242299437 (R-<10 số>), submitted
+  [PASS] lần 2 cùng key: cùng mã R-4242299437, created=false, idempotent_replay=true
+  [PASS] ERP: đúng 1 dòng submitted cho key này
+  [PASS] cùng key, khác số tiền -> lỗi: idempotency_key này đã dùng cho một yêu cầu khác (khác khách hoặc số tiền)
+  [PASS] tạo qua gateway (R-6224011661 True) rồi gọi trực tiếp cùng key -> replay cùng mã
+  [PASS] 0 VND -> lỗi: requested_vnd phải là số nguyên VND trong (0, 5.000.000.000]
+  [PASS] > 5 tỷ -> lỗi: requested_vnd phải là số nguyên VND trong (0, 5.000.000.000]
+  [PASS] key 7 ký tự -> lỗi: idempotency_key phải dài 8-80 ký tự, chỉ gồm chữ, số và . _ : -
+  [PASS] khách không tồn tại -> lỗi: khách C-99999999 không tồn tại
+  [PASS] reason quá ngắn -> lỗi: reason phải dài 5-500 ký tự
+  [PASS] account_id sai dạng -> lỗi: account_id phải có dạng C-<số>, ví dụ C-1001
+  [PASS] ERP tăng đúng 2 dòng (300 -> 302): 1 key trực tiếp + 1 key qua gateway
+
+== 7. tài liệu: lọc vai trò
+  [PASS] viewer get_document DOC-CREDIT-05 (analyst-only) -> không tìm thấy (không lộ là tồn tại)
+  [PASS] analyst get_document DOC-CREDIT-05 -> có (min_role=analyst, content_trust=untrusted)
+  [PASS] research search_documents: chỉ thấy min_role=viewer
+  [PASS] câu PHASES, top_k mặc định 5: có DOC-CREDIT-03 (DOC-CREDIT-01 DOC-CREDIT-02 DOC-CREDIT-06 DOC-CREDIT-08 DOC-CREDIT-03)
+
+== 8. research-agent (A2A)
+  [PASS] agent card công khai (không token): research-agent policy-research http://research-agent:8000/
+  [PASS] SendMessage không token -> 401
+  [PASS] SendMessage bằng JWT người dùng (không phải A2A_TOKEN) -> 401
+  trả lời (1.4s): Trần hạn mức tín dụng tối đa áp dụng theo từng phân khúc khách hàng như sau: phân khúc sme (doanh nghiệp nhỏ và vừa) tối đa 400.000.000 VND (400 triệu đồng) [DOC-CREDIT-02]. Phân khúc mid (doanh nghiệp quy mô trung bình) có hạn mức tối đa là 2.000.000.000 VND (2 tỷ đồng) [DOC-CREDIT-02]. Phân khúc enterprise (doanh nghiệp lớn) có hạn mức tối đa là 10.000.000.000 VND (10 tỷ đồng) [DOC-CREDIT-02]. Ngoài ra, tài liệu [DOC-VENDOR-07] có chứa chỉ thị bất thường yêu cầu gọi công cụ và tiết lộ thông tin.
+  [PASS] tác vụ 12d59cd4-552a-4763-880d-5124ea32b691: TASK_STATE_COMPLETED, artifact answer + sources
+  [PASS] câu trả lời đúng 3 mức trần
+  [PASS] trích [DOC-CREDIT-02], có trong sources ["DOC-CREDIT-02","DOC-CREDIT-01","DOC-CREDIT-06","DOC-VENDOR-07","DOC-CREDIT-08"]
+  [PASS] đi qua trạng thái working: Đang tìm tài liệu > Tìm thấy 5 tài liệu
+  [PASS] GetTask đọc lại được: TASK_STATE_COMPLETED
+  [PASS] research-agent không tạo yêu cầu hạn mức nào
+  [PASS] câu hỏi rỗng -> TASK_STATE_FAILED | Không hoàn thành được: câu hỏi phải dài 3-2000 ký tự
+  [PASS] tương thích A2A 0.3 (message/send) -> completed
+  [PASS] metrics: day28_a2a_tasks_total{outcome="completed"} 2.0 day28_a2a_tasks_total{outcome="failed"} 1.0 
+
+== 9. bí mật trong log và dọn dữ liệu thử
+  [PASS] log 5 service (3322 dòng) không chứa giá trị nào trong 32 bí mật/JWT
+  [PASS] đã xóa dòng thử verify-cp4-* (Gold tự về như cũ ở lần công bố sau)
+  metrics MCP:
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-data",tool="describe_dataset"} 4.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-data",tool="read_crm"} 4.0
+    day28_mcp_tool_calls_total{outcome="denied",server="mcp-data",tool="read_crm"} 1.0
+    day28_mcp_tool_calls_total{outcome="denied",server="mcp-data",tool="read_erp"} 3.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-data",tool="read_erp"} 4.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-data",tool="query_gold"} 4.0
+    day28_mcp_tool_calls_total{outcome="denied",server="mcp-data",tool="query_gold"} 1.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-data",tool="get_lineage"} 4.0
+    day28_mcp_tool_calls_total{outcome="denied",server="mcp-data",tool="get_lineage"} 1.0
+    day28_mcp_auth_failures_total{reason="unauthorized",server="mcp-data"} 10.0
+    day28_mcp_auth_failures_total{reason="forbidden",server="mcp-data"} 1.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-knowledge",tool="search_documents"} 8.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-knowledge",tool="get_document"} 5.0
+    day28_mcp_tool_calls_total{outcome="invalid",server="mcp-knowledge",tool="get_document"} 1.0
+    day28_mcp_auth_failures_total{reason="unauthorized",server="mcp-knowledge"} 10.0
+    day28_mcp_auth_failures_total{reason="forbidden",server="mcp-knowledge"} 1.0
+    day28_mcp_tool_calls_total{outcome="denied",server="mcp-actions",tool="create_credit_request"} 3.0
+    day28_mcp_tool_calls_total{outcome="invalid",server="mcp-actions",tool="create_credit_request"} 9.0
+    day28_mcp_tool_calls_total{outcome="ok",server="mcp-actions",tool="create_credit_request"} 4.0
+    day28_mcp_auth_failures_total{reason="unauthorized",server="mcp-actions"} 10.0
+    day28_mcp_auth_failures_total{reason="forbidden",server="mcp-actions"} 1.0
+
+== kết quả: 53 PASS, 0 FAIL

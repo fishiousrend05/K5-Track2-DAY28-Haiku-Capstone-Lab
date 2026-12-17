@@ -57,6 +57,24 @@ x-app: &app                 # image Python dùng chung cho mọi service tự vi
   build: ./app
   logging: *logging
 
+x-mcp: &mcp                 # MCP server / research-agent: cùng image, profile agents, 384 MiB
+  <<: *app
+  profiles: [agents]
+  networks: [core-net, agents-net, obs-net]
+  mem_limit: 384m
+  memswap_limit: 384m
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+    interval: 10s
+    timeout: 5s
+    retries: 20
+    start_period: 10s
+  restart: unless-stopped
+
 services:
   # ---------------------------------------------------------------- CP1 · core
   postgres:
@@ -359,6 +377,7 @@ services:
     command: ["uvicorn", "day28.pipeline.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
     environment:
       PIPELINE_TOKEN: ${PIPELINE_TOKEN:?run make init}
+      PIPELINE_READ_TOKEN: ${PIPELINE_READ_TOKEN:?run make init}
       KAFKA_BOOTSTRAP: kafka:9092
       S3_ENDPOINT: http://minio:9000
       S3_ACCESS_KEY: pipeline
@@ -435,5 +454,69 @@ services:
       retries: 20
       start_period: 60s
     restart: unless-stopped
-  # agents: mcp-data, mcp-knowledge, mcp-actions, research-agent, sandbox-runner, agent-api
+  # ---------------------------------------------------------------- CP4 · agents: MCP + A2A
+  # Mỗi MCP server tự verify JWT (JWT_SECRET) và tự tra ma trận quyền; không tin LiteLLM hay agent-api.
+  mcp-data:
+    <<: *mcp
+    command: ["python", "-m", "day28.mcp.data"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      pipeline: { condition: service_healthy }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?run make init}
+      PGHOST: postgres
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      PIPELINE_URL: http://pipeline:8000
+      PIPELINE_READ_TOKEN: ${PIPELINE_READ_TOKEN:?run make init}
+      CONTRACTS_DIR: /contracts
+    volumes:
+      - ./contracts:/contracts:ro
+    ports:
+      - "127.0.0.1:28112:8000"
+
+  mcp-knowledge:
+    <<: *mcp
+    command: ["python", "-m", "day28.mcp.knowledge"]
+    depends_on:
+      qdrant: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?run make init}
+      LITELLM_URL: http://litellm:4000
+      LITELLM_KEY: ${LITELLM_KEY_KNOWLEDGE}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY}
+    ports:
+      - "127.0.0.1:28113:8000"
+
+  mcp-actions:
+    <<: *mcp
+    command: ["python", "-m", "day28.mcp.actions"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?run make init}
+      PGHOST: postgres
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:28114:8000"
+
+  research-agent:            # A2A: agent card công khai, POST cần A2A_TOKEN; tự ký JWT role=research (ttl 120 s)
+    <<: *mcp
+    command: ["python", "-m", "day28.research.agent"]
+    depends_on:
+      mcp-knowledge: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?run make init}
+      A2A_TOKEN: ${A2A_TOKEN:?run make init}
+      A2A_PUBLIC_URL: http://research-agent:8000/
+      MCP_KNOWLEDGE_URL: http://mcp-knowledge:8000/mcp
+      LITELLM_URL: http://litellm:4000
+      LITELLM_KEY: ${LITELLM_KEY_RESEARCH}
+    ports:
+      - "127.0.0.1:28111:8000"
+    networks: [agents-net, obs-net]
+
+  # agents (CP5): sandbox-runner, agent-api
   # obs:    prometheus, grafana, clickhouse, redis, langfuse-web, langfuse-worker

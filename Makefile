@@ -19,7 +19,7 @@ MODEL_DIR ?= paraphrase-multilingual-MiniLM-L12-v2
 APP_IMAGE := vin-day28/app:dev
 SEED ?= $(or $(shell grep -E '^SEED=' .env 2>/dev/null | cut -d= -f2),42)
 
-.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 verify-cp3 build-app datagen datagen-check cdc-tail test status logs stop down clean
+.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 verify-cp3 verify-cp4 build-app datagen datagen-check cdc-tail test status logs stop down clean
 
 help:
 	@sed -n '2,9p' Makefile | sed 's/^# //'
@@ -47,7 +47,7 @@ wait:
 bootstrap:
 	@scripts/bootstrap-litellm.sh
 
-verify: verify-cp1 verify-cp2 verify-cp3
+verify: verify-cp1 verify-cp2 verify-cp3 verify-cp4
 
 verify-cp1:
 	@scripts/verify-cp1.sh
@@ -57,6 +57,9 @@ verify-cp2:
 
 verify-cp3:
 	@scripts/verify-cp3.sh
+
+verify-cp4:
+	@scripts/verify-cp4.sh
 
 build-app:
 	@docker build -q -t $(APP_IMAGE) app >/dev/null

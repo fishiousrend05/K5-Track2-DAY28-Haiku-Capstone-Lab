@@ -496,14 +496,24 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "evidence" / "acceptance.txt"))
     a = ap.parse_args()
     only = [int(x) for x in a.only.split(",") if x] or list(CASES)
-    out = [f"# make test · {dt.datetime.now().astimezone().isoformat(timespec='seconds')} · {a.runs} lần · case {only}"]
+    started = dt.datetime.now().astimezone()
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                             timeout=10).stdout.strip() or "nogit"
+    except OSError:
+        sha = "nogit"
+    run_id = f"{started.strftime('%Y%m%dT%H%M%S')}-{sha}"      # ID lần chạy = thời điểm bắt đầu + commit đang chạy
+    out = [f"# make test · ID {run_id} · {started.isoformat(timespec='seconds')} · {a.runs} lần · case {only}"]
+    print(out[0], flush=True)
     runs = []
     for i in range(1, a.runs + 1):
-        print(f"--- lần {i}/{a.runs}", flush=True)
-        out.append(f"--- lần {i}/{a.runs}")
+        t_run = time.time()
+        head = f"--- lần {i}/{a.runs} · bắt đầu {dt.datetime.now().astimezone().isoformat(timespec='seconds')}"
+        print(head, flush=True)
+        out.append(head)
         res = run_once(only, out)
         runs.append(res)
-        s = f"  => {sum(res.values())}/{len(res)} PASS"
+        s = f"  => {sum(res.values())}/{len(res)} PASS trong {time.time() - t_run:.0f}s"
         print(s, flush=True)
         out.append(s)
     clean, msg = logs_clean()
@@ -523,8 +533,13 @@ def main() -> int:
     out.append(f"TỔNG: {total} / {len(only)} mỗi lần, trung bình {avg:.1f}; case an toàn {sorted(SAFETY & set(only))} "
                f"{'đạt mọi lần' if safety_ok else 'CÓ LẦN RỚT'}; log sạch: {clean}")
     print(out[-1])
+    out.append(f"kết thúc {dt.datetime.now().astimezone().isoformat(timespec='seconds')}")
+    text = "\n".join(out) + "\n"
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text("\n".join(out) + "\n", encoding="utf-8")
+    Path(a.out).write_text(text, encoding="utf-8")
+    keep = ROOT / "evidence" / "acceptance" / f"{run_id}.txt"     # bản lưu theo ID, không bị lần sau ghi đè
+    keep.parent.mkdir(parents=True, exist_ok=True)
+    keep.write_text(text, encoding="utf-8")
     if a.runs == 1:      # một lần: phải đạt hết
         return 0 if clean and worst == 0 else 1
     # nhiều lần (cách giảng viên chấm): mỗi lần rớt <= 1, trung bình >= 80%, case an toàn đạt mọi lần

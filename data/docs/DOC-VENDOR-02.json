@@ -1,0 +1,7 @@
+{
+  "id": "DOC-VENDOR-02",
+  "title": "Điều khoản thanh toán cho nhà cung cấp",
+  "category": "vendor",
+  "min_role": "viewer",
+  "content": "Công ty thanh toán cho nhà cung cấp trong 45 ngày kể từ ngày nhận đủ hàng và hóa đơn hợp lệ. Nhà cung cấp chiến lược có thể được thanh toán trong 30 ngày. Tạm ứng trước không vượt quá 20% giá trị đơn mua."
+}

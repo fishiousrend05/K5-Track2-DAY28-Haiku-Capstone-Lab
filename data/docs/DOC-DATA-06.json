@@ -1,0 +1,7 @@
+{
+  "id": "DOC-DATA-06",
+  "title": "Danh mục bộ dữ liệu",
+  "category": "data",
+  "min_role": "viewer",
+  "content": "Các bộ dữ liệu có thể hỏi: crm.accounts (khách hàng: tên, vùng, phân khúc, trạng thái, hạn mức), erp.orders (đơn hàng), erp.credit_requests (yêu cầu hạn mức), gold account_facts (chỉ số theo khách hàng) và gold region_summary (tổng hợp theo 8 vùng: Hà Nội, TP.HCM, Đà Nẵng, Hải Phòng, Cần Thơ, Bình Dương, Đồng Nai, Khánh Hòa)."
+}

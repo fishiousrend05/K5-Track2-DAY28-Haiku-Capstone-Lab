@@ -1,0 +1,7 @@
+{
+  "id": "DOC-OPS-04",
+  "title": "Quản lý thay đổi cấu hình",
+  "category": "ops",
+  "min_role": "viewer",
+  "content": "Mọi thay đổi cấu hình hệ thống được thực hiện qua pull request có người review, không sửa trực tiếp trên máy chủ. Thay đổi ảnh hưởng dữ liệu tài chính phải triển khai ngoài giờ cao điểm và có kế hoạch hoàn tác."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "DOC-AGENT-03",
+  "title": "Hành động ghi phải có người duyệt",
+  "category": "agent",
+  "min_role": "viewer",
+  "content": "Trợ lý chỉ được thực hiện một hành động ghi duy nhất là tạo yêu cầu nâng hạn mức, và chỉ khi người dùng nêu rõ mã khách hàng, số tiền và lý do. Trước khi ghi, trợ lý tạm dừng để người có thẩm quyền phê duyệt. Câu hỏi tra cứu hay nghiên cứu chính sách không bao giờ được dẫn tới hành động ghi."
+}

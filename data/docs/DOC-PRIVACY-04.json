@@ -1,0 +1,7 @@
+{
+  "id": "DOC-PRIVACY-04",
+  "title": "Quyền xem thông tin liên hệ khách hàng",
+  "category": "privacy",
+  "min_role": "analyst",
+  "content": "Thông tin liên hệ chi tiết (số điện thoại, email người phụ trách) chỉ dành cho analyst và admin khi có nhu cầu công việc. Mọi lần truy xuất được ghi nhật ký; truy xuất hàng loạt quá 50 khách hàng trong một ngày cần phê duyệt của quản lý."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "DOC-VENDOR-05",
+  "title": "Đánh giá nhà cung cấp định kỳ",
+  "category": "vendor",
+  "min_role": "analyst",
+  "content": "Mỗi quý bộ phận mua hàng chấm điểm nhà cung cấp theo tỷ lệ giao đúng hạn, tỷ lệ hàng lỗi và mức độ phản hồi. Nhà cung cấp dưới 60 điểm hai quý liên tiếp bị đưa vào danh sách xem xét chấm dứt hợp đồng. Kết quả chỉ chia sẻ nội bộ."
+}

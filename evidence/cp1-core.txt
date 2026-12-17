@@ -1,9 +1,11 @@
-CP1 core verify — 2026-12-15T23:13:00+07:00
+CP1 core verify — 2026-12-15T23:29:29+07:00
 host: Linux 6.18.54.1-microsoft-standard-WSL2 x86_64 | docker: 29.9.2
 
 == containers
 SERVICE     IMAGE                                                                                              STATE     <no value>   PORTS
+connect     quay.io/debezium/connect:3.2.0.Final                                                               running   healthy      127.0.0.1:28115->8083/tcp
 embedding   ghcr.io/huggingface/text-embeddings-inference:cpu-1.8                                              running   healthy      
+kafka       apache/kafka:3.9.1                                                                                 running   healthy      9092/tcp
 litellm     ghcr.io/berriai/litellm:v1.111.0                                                                   running   healthy      127.0.0.1:28108->4000/tcp
 minio       cgr.dev/chainguard/minio@sha256:f6ecf956e424c4c2e1fc441a1066a49bf6fc941712572799185bc9670a595990   running   healthy      127.0.0.1:28103->9000/tcp, 127.0.0.1:28104->9001/tcp
 postgres    pgvector/pgvector:0.8.7-pg16                                                                       running   healthy      5432/tcp
@@ -34,9 +36,9 @@ qdrant      qdrant/qdrant:v1.20.3                                               
   models (key agent-api): embed,llm
   [PASS] chat qua alias llm (upstream=llm): Thủ đô của Việt Nam là Hà Nội.
   [PASS] embed qua alias embed -> 384 chiều
-  [PASS] spend log có 1 bản ghi embed cho key agent-api
-  [PASS] virtual key: alias=agent-api spend=3.01e-05 max_budget=1.0
-  [PASS] /metrics/ có 303 dòng litellm_*
+  [PASS] spend log có 2 bản ghi embed cho key agent-api
+  [PASS] virtual key: alias=agent-api spend=6.02e-05 max_budget=1.0
+  [PASS] /metrics/ có 304 dòng litellm_*
 
 == secrets
   [PASS] log container không chứa LLM_API_KEY

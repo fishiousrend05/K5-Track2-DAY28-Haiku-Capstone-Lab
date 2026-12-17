@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-02",
+  "title": "Trần hạn mức tín dụng theo phân khúc khách hàng",
+  "category": "credit",
+  "min_role": "viewer",
+  "content": "Hạn mức tín dụng tối đa (trần) áp dụng theo phân khúc khách hàng: phân khúc sme (doanh nghiệp nhỏ và vừa) tối đa 400.000.000 VND (400 triệu đồng); phân khúc mid (doanh nghiệp quy mô trung bình) tối đa 2.000.000.000 VND (2 tỷ đồng); phân khúc enterprise (doanh nghiệp lớn) tối đa 10.000.000.000 VND (10 tỷ đồng). Không có ngoại lệ vượt trần trong hệ thống. Dữ liệu có hạn mức vượt trần bị hợp đồng dữ liệu chặn và đưa vào khu cách ly (quarantine). Mọi hạn mức phải là bội số của 1.000.000 VND."
+}

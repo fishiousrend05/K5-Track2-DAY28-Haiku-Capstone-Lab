@@ -1,0 +1,7 @@
+{
+  "id": "DOC-AGENT-02",
+  "title": "Vai trò người dùng và quyền với trợ lý",
+  "category": "agent",
+  "min_role": "viewer",
+  "content": "Có ba vai trò người dùng: viewer (xem CRM, số liệu Gold và tài liệu công khai), analyst (thêm quyền xem ERP, tạo và duyệt yêu cầu hạn mức, nhờ research agent) và admin (toàn quyền). Viewer bị từ chối khi đọc ERP, tạo yêu cầu hạn mức hoặc gọi research agent."
+}

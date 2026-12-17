@@ -1,0 +1,7 @@
+{
+  "id": "DOC-ORDER-02",
+  "title": "Định nghĩa doanh thu xác nhận",
+  "category": "order",
+  "min_role": "viewer",
+  "content": "Doanh thu xác nhận (confirmed_total_vnd) của một khách hàng là tổng giá trị amount_vnd của các đơn hàng ở trạng thái confirmed hoặc paid. Đơn nháp (draft) không được tính. Số đơn xác nhận là số đơn ở trạng thái confirmed hoặc paid. Các chỉ số này được tính trên tầng Gold của lakehouse và mỗi con số đi kèm phiên bản Gold (gold_version) đã công bố."
+}

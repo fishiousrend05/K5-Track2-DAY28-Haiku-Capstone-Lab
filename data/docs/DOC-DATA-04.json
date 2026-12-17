@@ -1,0 +1,7 @@
+{
+  "id": "DOC-DATA-04",
+  "title": "Độ tươi của dữ liệu",
+  "category": "data",
+  "min_role": "viewer",
+  "content": "Thay đổi trong CRM hoặc ERP xuất hiện trong Kafka sau vài giây và được pipeline xử lý mỗi phút. Thông thường Gold phản ánh thay đổi nguồn trong vòng 1 đến 2 phút. Khi Gold không đổi, đó có thể là do nguồn không có thay đổi, không nhất thiết là sự cố; theo dõi nhịp chạy của bước bronze để phát hiện pipeline bị đình trệ."
+}

@@ -3,6 +3,7 @@
 #   make models   tải mô hình embedding vào ./models (một lần)
 #   make up       dựng toàn bộ (idempotent): PROFILES=core để chỉ bật phần core; EMBED=vllm để dùng vLLM
 #   make verify   tự kiểm các chặng đã làm (ghi evidence/)
+#   make datagen [SEED=n] | datagen-check | cdc-tail T=vin.crm.accounts
 #   make test     bộ chấp nhận (CP5+)
 #   make status | logs [S=svc] | stop | clean (XÓA volume)
 SHELL := /usr/bin/env bash
@@ -15,11 +16,13 @@ COMPOSE_FILES := -f compose.yaml $(if $(filter vllm,$(EMBED)),-f compose.vllm.ya
 export COMPOSE_PROFILES := $(PROFILES)
 export COMPOSE := docker compose $(COMPOSE_FILES)
 MODEL_DIR ?= paraphrase-multilingual-MiniLM-L12-v2
+APP_IMAGE := vin-day28/app:dev
+SEED ?= $(or $(shell grep -E '^SEED=' .env 2>/dev/null | cut -d= -f2),42)
 
-.PHONY: help init models pull up wait bootstrap verify verify-cp1 test status logs stop down clean
+.PHONY: help init models pull up wait bootstrap verify verify-cp1 verify-cp2 build-app datagen datagen-check cdc-tail test status logs stop down clean
 
 help:
-	@sed -n '2,8p' Makefile | sed 's/^# //'
+	@sed -n '2,9p' Makefile | sed 's/^# //'
 
 init:
 	@chmod +x scripts/*.sh postgres/init/*.sh
@@ -44,10 +47,29 @@ wait:
 bootstrap:
 	@scripts/bootstrap-litellm.sh
 
-verify: verify-cp1
+verify: verify-cp1 verify-cp2
 
 verify-cp1:
 	@scripts/verify-cp1.sh
+
+verify-cp2:
+	@scripts/verify-cp2.sh
+
+build-app:
+	@docker build -q -t $(APP_IMAGE) app >/dev/null
+
+datagen: build-app
+	@mkdir -p data/generated
+	docker run --rm --user $$(id -u):$$(id -g) -v "$$PWD/data:/data" $(APP_IMAGE) \
+	  python -m day28.datagen --seed $(SEED) --out /data/generated
+
+datagen-check: build-app
+	@scripts/datagen-check.sh $(SEED)
+
+cdc-tail:
+	@$(COMPOSE) exec -T -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-console-consumer.sh \
+	  --bootstrap-server localhost:9092 --topic $(or $(T),vin.crm.accounts) --partition 0 \
+	  --offset $(or $(FROM),earliest) --max-messages $(or $(N),3) --property print.key=true --timeout-ms 15000
 
 test:
 	@echo "make test: bộ chấp nhận sẽ có từ CP5 (tests/)"; exit 1

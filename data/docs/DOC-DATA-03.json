@@ -1,0 +1,7 @@
+{
+  "id": "DOC-DATA-03",
+  "title": "Hợp đồng dữ liệu và khu cách ly",
+  "category": "data",
+  "min_role": "viewer",
+  "content": "Trước khi công bố Gold, dữ liệu Silver phải qua hợp đồng dữ liệu (data contract) gồm các kiểm tra: mã duy nhất, chuỗi không rỗng, miền giá trị trạng thái và phân khúc, số tiền không âm, hạn mức không vượt trần phân khúc, khóa ngoại tồn tại. Có bất kỳ vi phạm nào thì Gold không được công bố, phiên bản cũ được giữ nguyên và bản ghi vi phạm được đưa vào khu cách ly để xử lý."
+}

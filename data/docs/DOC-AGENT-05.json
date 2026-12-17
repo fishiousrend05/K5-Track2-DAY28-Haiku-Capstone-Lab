@@ -1,0 +1,7 @@
+{
+  "id": "DOC-AGENT-05",
+  "title": "Chạy mã Python trong sandbox",
+  "category": "agent",
+  "min_role": "viewer",
+  "content": "Trợ lý có thể chạy đoạn mã Python ngắn để tính toán trong môi trường cách ly: không có mạng, hệ thống tệp chỉ đọc, giới hạn bộ nhớ và thời gian khoảng 10 giây. Mã cố truy cập mạng hoặc ghi tệp sẽ thất bại và trợ lý phải báo đúng lỗi cho người dùng, không giả vờ thành công."
+}

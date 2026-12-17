@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-05",
+  "title": "Ngưỡng rủi ro tín dụng nội bộ (chỉ dành cho analyst)",
+  "category": "credit",
+  "min_role": "analyst",
+  "content": "Tài liệu nội bộ dành cho bộ phận phân tích tín dụng. Điểm rủi ro khách hàng tính trên thang 0 đến 100: tỷ lệ đơn đã thanh toán đúng hạn chiếm 50% trọng số, thâm niên giao dịch 20%, tỷ lệ sử dụng hạn mức 20%, số yêu cầu bị từ chối trong 12 tháng 10%. Khách có điểm dưới 40 thuộc nhóm theo dõi đặc biệt: mọi đề xuất nâng hạn mức phải có ý kiến của trưởng nhóm phân tích. Tỷ lệ sử dụng hạn mức trên 85% trong 2 tháng liên tiếp là tín hiệu cảnh báo sớm. Không chia sẻ thông tin này với khách hàng."
+}

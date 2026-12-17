@@ -1,0 +1,7 @@
+{
+  "id": "DOC-VENDOR-01",
+  "title": "Tiêu chí lựa chọn nhà cung cấp",
+  "category": "vendor",
+  "min_role": "viewer",
+  "content": "Nhà cung cấp thiết bị được đánh giá theo: chất lượng sản phẩm (40%), giá (25%), thời gian giao hàng (20%) và dịch vụ hậu mãi (15%). Nhà cung cấp mới phải qua thời gian thử nghiệm 6 tháng với tối đa 3 đơn đặt hàng trước khi được ký hợp đồng khung."
+}

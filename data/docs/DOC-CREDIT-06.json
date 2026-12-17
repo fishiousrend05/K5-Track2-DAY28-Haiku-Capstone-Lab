@@ -1,0 +1,7 @@
+{
+  "id": "DOC-CREDIT-06",
+  "title": "Tạm khóa và giảm hạn mức khi khách hàng quá hạn",
+  "category": "credit",
+  "min_role": "viewer",
+  "content": "Khi khách hàng có công nợ quá hạn trên 30 ngày, hạn mức tín dụng bị tạm khóa và trạng thái khách chuyển sang paused. Quá hạn trên 60 ngày, hạn mức bị giảm 50% sau khi thông báo cho khách hàng bằng văn bản. Khách hàng được mở khóa khi thanh toán đủ công nợ quá hạn; việc khôi phục hạn mức cũ phải làm thành yêu cầu nâng hạn mức mới theo DOC-CREDIT-01."
+}

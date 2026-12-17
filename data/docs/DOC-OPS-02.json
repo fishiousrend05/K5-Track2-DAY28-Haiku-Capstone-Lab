@@ -1,0 +1,7 @@
+{
+  "id": "DOC-OPS-02",
+  "title": "Mục tiêu chất lượng dịch vụ của trợ lý (SLO)",
+  "category": "ops",
+  "min_role": "viewer",
+  "content": "Trợ lý dữ liệu có mục tiêu: tỷ lệ yêu cầu thành công từ 99% mỗi giờ và độ trễ phân vị 95 dưới 20 giây. Cảnh báo chỉ được đánh giá khi có đủ lưu lượng (ít nhất 10 hội thoại mỗi giờ) để tránh báo động sai lúc hệ thống nhàn rỗi."
+}

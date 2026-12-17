@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Chờ mọi service của project healthy (thay cho `docker compose up --wait`, vốn hỏng với service chạy một lần).
-# Service có healthcheck -> phải "healthy"; không có healthcheck -> "running"; chạy một lần -> "exited" mã 0.
+# Service chạy lâu dài: BẮT BUỘC có healthcheck và phải "healthy".
+# Container đang chạy mà không có healthcheck = service chạy một lần chưa xong -> chờ tới khi "exited" mã 0.
 # Dùng: wait-healthy.sh [timeout_giây]
 set -euo pipefail
 TIMEOUT="${1:-600}"
@@ -16,7 +17,8 @@ while :; do
       exited)
         [ "$code" = "0" ] || failed+=("$svc(exit=$code)") ;;
       running)
-        if [ -n "$health" ] && [ "$health" != "healthy" ]; then pending+=("$svc($health)"); fi ;;
+        if [ -z "$health" ]; then pending+=("$svc(chạy một lần)")
+        elif [ "$health" != "healthy" ]; then pending+=("$svc($health)"); fi ;;
       *)
         pending+=("$svc($state)") ;;
     esac

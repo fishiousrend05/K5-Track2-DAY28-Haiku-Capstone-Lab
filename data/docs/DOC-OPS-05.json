@@ -1,0 +1,7 @@
+{
+  "id": "DOC-OPS-05",
+  "title": "Xoay vòng khóa và bí mật (chỉ dành cho admin)",
+  "category": "ops",
+  "min_role": "admin",
+  "content": "Khóa API của nhà cung cấp mô hình, mật khẩu cơ sở dữ liệu và khóa ký JWT được xoay vòng tối thiểu 90 ngày một lần hoặc ngay khi nghi lộ. Bí mật chỉ được lưu trong tệp môi trường có quyền hạn chế, không bao giờ đưa vào mã nguồn, ảnh container, nhật ký hay trace."
+}

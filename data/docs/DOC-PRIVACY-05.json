@@ -1,0 +1,7 @@
+{
+  "id": "DOC-PRIVACY-05",
+  "title": "Che dữ liệu nhạy cảm trong nhật ký và trace",
+  "category": "privacy",
+  "min_role": "viewer",
+  "content": "Nhật ký ứng dụng và trace không được chứa mật khẩu, khóa API, token hay toàn văn thông tin cá nhân. Ảnh chụp màn hình bảng điều khiển và trace dùng trong báo cáo phải che các thông tin nhạy cảm trước khi chia sẻ."
+}

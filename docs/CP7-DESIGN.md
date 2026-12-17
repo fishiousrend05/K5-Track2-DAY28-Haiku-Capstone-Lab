@@ -77,7 +77,17 @@ CP7 không thêm service mới. Việc của CP7: chứng minh cả hệ thống
 
 ## 8. Kết quả chạy thật
 
-KẾT_QUẢ_CP7
+| Kiểm | Kết quả | Bằng chứng |
+|---|---|---|
+| Máy trống: `make up` | 22/22 healthy sau 412 s / 180 s / 207 s (3 lượt) | `evidence/cp7-clean-room-lan{1,2,3}.txt` |
+| `make up` lần 2 | 37 s / 40 s / 36 s, vẫn 22/22 | như trên |
+| `make test RUNS=3` | lượt 1 và 2: **10/10 × 3**; lượt 3: 10, 10, 2 (hết hạn mức ngày) | `evidence/acceptance/<ID>.txt` |
+| `make verify CHAOS=0` | lượt 2: **CP1–CP6 0 FAIL** | `evidence/cp7-clean-room-lan2.txt` |
+| Trace | 42/42, 41/42 (đã sửa), 30/30 | như trên |
+| Demo | ĐẠT, 84 s: Gold v58 → v59 sau 42 s, `query_gold` đúng số, 1 dòng ERP, 3 trace | `evidence/cp7-demo.txt` |
+| Bí mật | sạch ở mọi lượt | `make secret-scan` |
+| D8 đổi model | **chưa chạy**: hết hạn mức ngày | REPORT mục 10 |
+| PR vào `main` | làm trên web (máy không có `gh`) | |
 
 ### Lỗi thật đã gặp
 

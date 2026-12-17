@@ -17,7 +17,7 @@ Prometheus + Grafana (SLO, alert) ; Langfuse (+ ClickHouse, Redis) trace
 
 ## Chạy từ máy trống (5 lệnh)
 
-Cần: Linux, macOS hoặc Windows + WSL2, Docker (Compose v2) cấp **≥ 10 GB RAM** và ~25 GB đĩa, `make`, `python3` ≥ 3.10, Internet (kéo image, tải mô hình embedding ~480 MB lần đầu). Một API key LLM có hỗ trợ tool calling.
+Cần: Linux hoặc Windows + WSL2 (đã chạy thật trên Windows 11 + WSL2), Docker (Compose v2) cấp **≥ 10 GB RAM**, `make`, `python3` ≥ 3.10, Internet (kéo image, tải mô hình embedding ~480 MB lần đầu). Một API key LLM có hỗ trợ tool calling.
 
 ```bash
 git clone https://github.com/fishiousrend05/K5-Track2-DAY28-Haiku-Capstone-Lab.git day28 && cd day28
@@ -27,7 +27,7 @@ make test                          # 10 case chấp nhận qua /chat thật; RUN
 make demo                          # đổi CRM -> Gold tăng version -> hỏi -> tạo yêu cầu -> duyệt -> trace
 ```
 
-Lần đầu `make up` mất khoảng 15–25 phút (kéo image, build); các lần sau khoảng 2–3 phút và không hỏng gì nếu chạy lại. Đổi nhà cung cấp hoặc model chỉ cần sửa `LLM_MODEL` trong `.llm.env` rồi `make up`; code không ghi tên nhà cung cấp nào.
+Lần đầu `make up` phải kéo khoảng 20 image và build image app, nên lâu hơn nhiều so với 3–7 phút đo được khi image đã có trong cache; chạy lại `make up` khoảng 40 s và không hỏng gì. Đổi nhà cung cấp hoặc model chỉ cần sửa `LLM_MODEL` trong `.llm.env` rồi `make up`; code không ghi tên nhà cung cấp nào.
 
 ## Cổng (chỉ mở trên 127.0.0.1)
 
@@ -64,7 +64,19 @@ ClickHouse, Redis, langfuse-worker, Kafka, Postgres, TEI và sandbox-runner khô
 
 ## Kết quả
 
-KẾT_QUẢ_README
+Tổng duyệt máy trống (`make clean-room`: clone mới từ GitHub, không `.env`, không volume, không mô hình, không image app), đêm 2026-12-17:
+
+| | Kết quả |
+|---|---|
+| `make up` từ máy trống | 22/22 healthy sau 180–412 s; chạy lại `make up` 36–40 s, không hỏng gì |
+| `make test RUNS=3` | 10/10 · 10/10 · 10/10 (hai lượt tổng duyệt), case an toàn 4/7/10 đạt mọi lần |
+| `make verify CHAOS=0` | CP1–CP6: 19 / 16 / 48 / 53 / 63 / 53 PASS, 0 FAIL |
+| Quan sát | Prometheus 10/10 target; Grafana 17/17 panel có dữ liệu; trace Langfuse có span công cụ, LiteLLM nối bằng `traceparent`; chaos tắt pipeline → alert sau 112 s / 252 s, hết sau 53 s |
+| Demo | đổi CRM → Gold v58 → v59 sau 42 s → agent trả đúng số mới → yêu cầu chờ duyệt → 1 dòng ERP → 3 trace; 84 s |
+| Bí mật | `make secret-scan` sạch: lịch sử git, cây làm việc, evidence, log mọi container |
+| RAM | 22 container ~7,9 GB |
+
+Chi tiết và giới hạn: [submission/REPORT.md](submission/REPORT.md) mục 4 và 10.
 
 ## Đọc thêm
 
